@@ -93,6 +93,6 @@ This repository contains two firmware apps. The one described here is called the
 (BSD-3-Clause).
 The firmware contains more software of others: [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
-The pictures of the anime girl on the display were made with an AI image generator ([details](screen/art/README.md)).
+The anime character on the display was made with an AI image generator ([details](screen/art/README.md)).
 
 SwitchBot and M5Stack are trademarks of their owners.

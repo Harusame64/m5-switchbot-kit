@@ -34,7 +34,7 @@ for (const lang of ['ja', 'en']) {
 <meta property="og:type" content="website"><meta property="og:site_name" content="m5-switchbot-kit"><meta property="og:title" content="${title}"><meta property="og:description" content="${about}"><meta property="og:url" content="${SITE}${lang}/${file(page)}"><meta property="og:image" content="${SITE}photo.png">
 ${page == 'install' ? '<script type="module" src="../install.js"></script>' : ''}</head><body>
 <a class="skip" href="#main">${W.skip}</a>
-<header><nav class="bar" aria-label="${W.menu}"><a class="home" href="./">m5-switchbot-kit</a>${link('install')}${link('official')}<a href="${REPO}">GitHub</a><a href="../${other}/${file(page)}" lang="${other}" hreflang="${other}">${W.other}</a></nav></header>
+<header><nav class="bar" aria-label="${W.menu}"><a class="home" href="./"><img src="../atom-matrix.svg" width="30" height="30" alt="">m5-switchbot-kit</a>${link('install')}${link('official')}<a href="${REPO}">GitHub</a><a href="../${other}/${file(page)}" lang="${other}" hreflang="${other}">${W.other}</a></nav></header>
 <main id="main">
 ${text.slice(text.indexOf('\n') + 1).trim()}
 </main>
@@ -48,7 +48,7 @@ fs.writeFileSync(path.join(out, 'index.html'), `${head('en', 'm5-switchbot-kit',
 <script src="language.js"></script></head><body><main><h1>m5-switchbot-kit</h1><p><a class="go" href="ja/" lang="ja" hreflang="ja">日本語</a> <a class="go" href="en/">English</a></p></main><footer><p lang="ja">${WORDS.ja.by}</p><p>${WORDS.en.by}</p></footer></body></html>
 `);
 fs.writeFileSync(path.join(out, 'language.js'), "location.replace(/^ja/.test(navigator.language) ? 'ja/' : 'en/');\n");
-for (const name of ['install.js', 'site.css', 'atoms3r.png', 'atom-matrix.svg', 'INSTALL-PAGE-LICENSES.txt']) fs.copyFileSync(new URL(name, web), path.join(out, name));
+for (const name of ['install.js', 'site.css', 'atoms3r.png', 'atom-matrix.svg', 'led-1.svg', 'led-2.svg', 'led-3.svg', 'scenes.png', 'scene-fan.png', 'scene-lamp.png', 'scene-train.png', 'scene-hill.png', 'INSTALL-PAGE-LICENSES.txt']) fs.copyFileSync(new URL(name, web), path.join(out, name));
 for (const [from, to] of [['docs/images/atoms3r.png', 'photo.png'], ['docs/images/page-ja.png', 'page-ja.png'], ['docs/images/page-en.png', 'page-en.png'], ['LICENSE', 'LICENSE'], ['THIRD-PARTY-LICENSES.txt', 'THIRD-PARTY-LICENSES.txt']]) fs.copyFileSync(new URL(`../${from}`, web), path.join(out, to));
 
 let bad = 0;

@@ -116,9 +116,11 @@ const listen = async (port, most, enough) => {
   return is;
 };
 
+// 25 LEDs, as on the ATOM Matrix, in a row. Without a number one after the other lights up
+const leds = `<div class="leds wait" role="progressbar" aria-labelledby="dh">${'<i></i>'.repeat(25)}</div>`;
 const bar = (title, text, part) => {
-  if (box.dataset.bar != title) { show(title, `<progress max="100"></progress><p class="name" id="pc"></p><p>${text}</p><p><small>${L.by}</small></p>`); box.dataset.bar = title }
-  if (part != null) { box.querySelector('progress').value = part; $('pc').textContent = part + '%' }
+  if (box.dataset.bar != title) { show(title, `${leds}<p class="name" id="pc"></p><p>${text}</p><p><small>${L.by}</small></p>`); box.dataset.bar = title }
+  if (part != null) { const b = box.querySelector('.leds'); b.classList.remove('wait'); b.ariaValueNow = part; [...b.children].forEach((x, i) => x.classList.toggle('on', part >= (i + 1) * 4)); $('pc').textContent = part + '%' }
 };
 
 // Writes with ESP Web Tools. Gives null, or what went wrong
@@ -175,7 +177,7 @@ const install = async dev => {
   if (!port) return;
   try { await port.open({ baudRate: 115200, bufferSize: 8192 }) } catch (e) { console.warn(e); await show(L.busy, `<p>${L.busyText}</p>`, { stop: L.close }); return }
   try {
-    show(L.look, `<progress></progress><p>${L.lookText}</p>`);
+    show(L.look, `${leds}<p>${L.lookText}</p>`);
     // Our program says its name at once, older versions after about 10 s, others never
     const is = await listen(port, 16000, (is, ms) => is.name || is.chip && is.chip != want.chip || !is.kit && ms > 4000);
     if (is.chip && is.chip != want.chip) {
@@ -193,7 +195,7 @@ const install = async dev => {
       await show(L.failed, `<p>${L[bad.why]}</p><p><small>${esc(bad.text)}</small></p>`, { stop: L.close });
       return;
     }
-    show(L.starting, '<progress></progress>');
+    show(L.starting, leds);
     const now = await listen(port, 16000, (is, ms) => is.address || is.setup || !is.kit && ms > 8000);
     writing = false;
     // A board without LEDs and display cannot show the password itself

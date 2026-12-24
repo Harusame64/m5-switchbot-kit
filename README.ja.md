@@ -83,6 +83,6 @@ LED がないため、初期設定のパスワードは USB シリアル出力�
 ライセンスは [MIT](LICENSE) です。`firmware/src/bmi270/init.bin` は Bosch Sensortec 製で、[別のライセンス](firmware/src/bmi270/LICENSE)（BSD-3-Clause）が適用されます。
 ファームウェアに含まれるほかのコンポーネントのライセンスは [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) に記載しています。
 
-液晶のアニメ調の女の子の絵は、画像生成 AI で作ったものです（[詳細](screen/art/README.md)、英語）。
+液晶のアニメ調のキャラクターは、画像生成 AI で作ったものです（[詳細](screen/art/README.md)、英語）。
 
 SwitchBot、M5Stack は各社の商標です。
