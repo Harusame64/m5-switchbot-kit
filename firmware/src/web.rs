@@ -152,6 +152,24 @@ pub(crate) fn read_allowed<'a, 'b>(
     Ok(None)
 }
 
+/// A changing request whose body `f` reads itself
+pub fn change_raw(mut req: Request<&mut EspHttpConnection>, f: impl FnOnce(&mut Request<&mut EspHttpConnection>) -> Reply) -> anyhow::Result<()> {
+    let result = if req.header("X-SBL") != Some("1") {
+        Err("X-SBL ヘッダーがありません")
+    } else if !req.header("Host").is_some_and(host_ok) {
+        Err("アドレスか ○○.local で開いてください")
+    } else {
+        f(&mut req)
+    };
+    sys::note_stack(sys::HTTP);
+    let (code, text) = match result {
+        Ok(()) => (200, "ok"),
+        Err(e) => (400, e),
+    };
+    req.into_response(code, None, &[("Content-Type", "text/plain; charset=utf-8")])?.write_all(text.as_bytes())?;
+    Ok(())
+}
+
 /// `change` with a chosen body limit (that much is taken from the stack, which is 7 KB for pages)
 pub fn change_sized<const N: usize>(
     mut req: Request<&mut EspHttpConnection>,

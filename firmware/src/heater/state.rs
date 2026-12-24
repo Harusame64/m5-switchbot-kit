@@ -10,7 +10,7 @@ use sbl_base::art::{self, Now};
 use sbl_base::{change, cloud, Picture, Reply, Store};
 use sbl_core::art::{Art, Scene};
 
-pub const HANDLERS: usize = 2;
+pub const HANDLERS: usize = 1 + art::HANDLERS;
 
 #[derive(Default)]
 struct Shown {

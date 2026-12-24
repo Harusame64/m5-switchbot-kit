@@ -8,11 +8,14 @@ use esp_idf_svc::http::Method;
 use log::warn;
 use sbl_core::adv::Climate;
 use sbl_core::art::{Art, Painter, Picture, Scene, Signal};
-use sbl_core::screen::{Look, Pet, Season, Stage, View};
+use sbl_core::screen::{self, Look, Own, Pet, Season, Stage};
 use sbl_core::Mac;
 
-use crate::web::{change, Reply};
-use crate::{Phase, Store};
+use crate::web::{change, change_raw, Reply};
+use crate::{pictures, Phase, Store};
+
+/// How many [`routes`] adds
+pub const HANDLERS: usize = if cfg!(esp32s3) { 2 } else { 1 };
 
 const KEY: &str = "art";
 /// The picture of a display, by its code. [`OWN`]: the same as the LEDs
@@ -20,6 +23,8 @@ const LOOK_KEY: &str = "look";
 /// The season it is always in, by its code. 0: it goes with the date
 const SEASON_KEY: &str = "season";
 const PET_KEY: &str = "pet";
+const PACE_KEY: &str = "pace";
+const NUMBER_KEY: &str = "number";
 /// Stands for the picture of the app itself. Not a code of [`Art`]
 const OWN: u8 = u8::MAX;
 /// How often to look at the plug and the meter (the picture itself is drawn more often)
@@ -31,6 +36,13 @@ const QUIET_S: u32 = 30;
 static CHOSEN: AtomicU8 = AtomicU8::new(Art::Face as u8);
 static LOOK: AtomicU8 = AtomicU8::new(Look::Room as u8);
 static SEASON: AtomicU8 = AtomicU8::new(0);
+/// The code of the user's own pictures, in place of a [`Look`]
+const MINE: u8 = 100;
+/// How often they change (ms), by the setting `pace`
+const PACES: [(&str, u32); 4] = [("slow", 60_000), ("normal", 5_000), ("fast", 1_000), ("movie", 120)];
+static PACE: AtomicU8 = AtomicU8::new(1);
+/// Whether the temperature is written on them
+static NUMBER: AtomicU8 = AtomicU8::new(1);
 /// Who is in the room, the train and the game
 static PET: AtomicU8 = AtomicU8::new(Pet::Cat as u8);
 static STAGE: Mutex<Stage> = Mutex::new(Stage::new());
@@ -110,6 +122,7 @@ fn name() -> &'static str {
 
 /// `own`: the name of the app's own picture, if it has one. It is shown until another one is chosen
 pub fn load(store: &Store, own: Option<&'static str>) {
+    pictures::load();
     if let Some(own) = own {
         let _ = OWN_NAME.set(own);
         CHOSEN.store(OWN, Relaxed);
@@ -119,7 +132,7 @@ pub fn load(store: &Store, own: Option<&'static str>) {
         CHOSEN.store(a as u8, Relaxed);
     }
     if let Some(&[code]) = store.blob(LOOK_KEY, &mut buf) {
-        if code == OWN || Look::from_code(code).is_some() {
+        if code == OWN || code == MINE && pictures::can() || Look::from_code(code).is_some() {
             LOOK.store(code, Relaxed);
         }
     }
@@ -129,24 +142,39 @@ pub fn load(store: &Store, own: Option<&'static str>) {
     if let Some(&[code]) = store.blob(PET_KEY, &mut buf) {
         PET.store(code, Relaxed); // unknown: as the cat
     }
+    if let Some(&[code]) = store.blob(PACE_KEY, &mut buf).filter(|c| usize::from(c[0]) < PACES.len()) {
+        PACE.store(code, Relaxed);
+    }
+    if let Some(&[code]) = store.blob(NUMBER_KEY, &mut buf) {
+        NUMBER.store(code, Relaxed);
+    }
 }
 
 /// What a display shows. None if the same as the LEDs. Looks at the plug itself: [`paint`] is not called at night, nor while
 /// the LEDs show something else
-pub fn view(ms: u32, now: fn() -> Now) -> Option<View> {
-    let look = Look::from_code(LOOK.load(Relaxed))?;
+pub fn view(ms: u32, now: fn() -> Now) -> Option<screen::Scene<'static>> {
+    let code = LOOK.load(Relaxed);
+    let mine = code == MINE;
+    let look = if mine { Look::Game } else { Look::from_code(code)? };
     let (on, deci_c, minute) = {
         let mut s = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
         refresh(&mut s, ms, now);
         (s.scene.on, s.scene.deci_c, s.scene.minute)
     };
     let date = crate::clock().map(|c| (c.month, c.day));
-    Some(STAGE.lock().unwrap_or_else(PoisonError::into_inner).view(look, pet(), season(), ms, on, deci_c, minute, date))
+    let view = STAGE.lock().unwrap_or_else(PoisonError::into_inner).view(look, pet(), season(), ms, on, deci_c, minute, date);
+    if !mine {
+        return Some(screen::Scene::View(view));
+    }
+    let every = PACES[usize::from(PACE.load(Relaxed)) % PACES.len()].1;
+    let (which, stamp, dim) = pictures::at(on, ms / every);
+    let dots = which.map(|_| pictures::read as screen::ReadDots);
+    Some(screen::Scene::Own(Own { dots, which: which.unwrap_or(0), stamp, dim, number: NUMBER.load(Relaxed) != 0, deci_c, on, since: view.since }))
 }
 
 /// Whether a display has a picture of its own
 pub fn has_view() -> bool {
-    Look::from_code(LOOK.load(Relaxed)).is_some()
+    LOOK.load(Relaxed) != OWN
 }
 
 fn pet() -> Pet {
@@ -162,7 +190,10 @@ pub fn view_status(out: &mut String) -> std::fmt::Result {
     if !cfg!(esp32s3) {
         return Ok(());
     }
-    let look = Look::from_code(LOOK.load(Relaxed)).map_or("leds", Look::name);
+    let code = LOOK.load(Relaxed);
+    let look = if code == MINE { "mine" } else { Look::from_code(code).map_or("leds", Look::name) };
+    pictures::status(out)?;
+    write!(out, r#","pace":"{}","number":{}"#, PACES[usize::from(PACE.load(Relaxed)) % PACES.len()].0, NUMBER.load(Relaxed) != 0)?;
     write!(out, r#","look":"{look}","season":"{}","pet":"{}""#, season().map_or("auto", Season::name), pet().name())
 }
 
@@ -173,17 +204,34 @@ pub fn status(out: &mut String) -> std::fmt::Result {
 pub fn routes(server: &mut EspHttpServer<'static>, store: &Store) -> anyhow::Result<()> {
     let store = store.clone();
     server.fn_handler("/api/art", Method::Post, move |req| change(req, |b| set(&store, b)))?;
+    if cfg!(esp32s3) {
+        server.fn_handler("/api/picture", Method::Post, |req| change_raw(req, pictures::take))?;
+    }
     Ok(())
 }
 
 fn set(store: &Store, body: &str) -> Reply {
     if let Some(name) = body.strip_prefix("look=") {
-        let code = if name == "leds" { Some(OWN) } else { Look::from_name(name).map(|l| l as u8) };
+        if name == "mine" && !pictures::can() {
+            return Err(pictures::NO_PLACE);
+        }
+        let code = if name == "leds" { Some(OWN) } else if name == "mine" { Some(MINE) } else { Look::from_name(name).map(|l| l as u8) };
         return keep(store, LOOK_KEY, &LOOK, code.ok_or("入力内容が正しくありません")?);
     }
     if let Some(name) = body.strip_prefix("season=") {
         let code = if name == "auto" { Some(0) } else { Season::from_name(name).map(|s| s as u8) };
         return keep(store, SEASON_KEY, &SEASON, code.ok_or("入力内容が正しくありません")?);
+    }
+    if let Some(name) = body.strip_prefix("pace=") {
+        let code = PACES.iter().position(|p| p.0 == name).ok_or("入力内容が正しくありません")?;
+        return keep(store, PACE_KEY, &PACE, code as u8);
+    }
+    if let Some(which) = body.strip_prefix("number=") {
+        let code = ["off", "on"].iter().position(|w| *w == which).ok_or("入力内容が正しくありません")?;
+        return keep(store, NUMBER_KEY, &NUMBER, code as u8);
+    }
+    if let Some(which) = body.strip_prefix("clear=") {
+        return pictures::clear(["off", "on"].iter().position(|w| *w == which).ok_or("入力内容が正しくありません")? == 1);
     }
     if let Some(name) = body.strip_prefix("pet=") {
         return keep(store, PET_KEY, &PET, Pet::from_name(name).ok_or("入力内容が正しくありません")? as u8);

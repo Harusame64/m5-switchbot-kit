@@ -14,7 +14,8 @@ Open the [latest release](https://github.com/Harusame64/m5-switchbot-kit/release
 | ATOM Matrix (LEDs) | `m5-switchbot-kit-atom-matrix.bin` | `m5-switchbot-kit-atom-matrix-update.bin` |
 | [Another board](../README.md#other-esp32-boards) with the first ESP32 | `m5-switchbot-kit-esp32-devkit.bin` | `m5-switchbot-kit-esp32-devkit-update.bin` |
 
-The file for the first time replaces everything on the device, its settings too.
+The file for the first time erases the settings, too. [Pictures of your own](pictures.md) stay. To erase
+everything, for example before you give the device away, press **Erase Flash** in step 2 before **Program**, and use the file for the first time.
 
 ## 2. Write it
 

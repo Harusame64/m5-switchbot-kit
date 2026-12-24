@@ -163,6 +163,8 @@ The web page reads `/api/status` every few seconds and shows what it finds there
 | `/api/name` | POST | `mac=<mac>&name=<text>` | An empty name removes it |
 | `/api/choose` | POST | `mac=<mac>&use=on`, `off` or `first` | Only in apps that let people choose |
 | `/api/settings` | GET, POST | one `key=value` per line | Saving restarts the device |
+| `/api/art` | POST | `look=`, `season=`, `pet=`, `art=`, `pace=`, `number=` or `clear=` | What the LEDs and the display show |
+| `/api/picture?on=1&i=0` | POST | 32,768 bytes, see [pictures.md](pictures.md) | ATOMS3R only |
 | `/api/rule` | POST | see `Row::parse_form` | KIT only |
 
 `<mac>` is the Bluetooth address of a device: 12 hex digits without separators. Every POST needs the header `X-SBL: 1`.

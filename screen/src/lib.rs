@@ -14,7 +14,7 @@ use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::{Alignment, Baseline, Text};
 use qrcodegen_no_heap::{Mask, QrCode, QrCodeEcc, Version};
 use sbl_core::art::{Picture, MAX};
-use sbl_core::screen::{Scene, SETUP_SSID};
+use sbl_core::screen::{Own, Scene, SETUP_SSID};
 
 pub const SIDE: usize = 128;
 pub const BAND_LINES: usize = 16;
@@ -34,7 +34,7 @@ pub fn draw<E>(scene: &Scene, band: &mut [u8; BAND_BYTES], mut send: impl FnMut(
     let _ = match scene {
         Scene::Setup(password) => write!(text, "WIFI:T:WPA;S:{SETUP_SSID};P:{password};;"),
         Scene::Address(ip) => write!(text, "http://{ip}/"),
-        Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Card(_) | Scene::Off => Ok(()),
+        Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Card(_) | Scene::Own(_) | Scene::Off => Ok(()),
     };
     let qr = if text.len == 0 {
         None
@@ -76,6 +76,7 @@ fn scene_on(to: &mut Band, scene: &Scene, qr: Option<&QrCode>) -> Result<(), Inf
             Ok(())
         }
         Scene::Card(c) => card::draw(to, c),
+        Scene::Own(o) => own(to, o),
         Scene::Off => to.clear(Rgb565::BLACK),
     }
 }
@@ -96,6 +97,31 @@ fn words(to: &mut Band, text: &str, top: i32, font: &MonoFont, color: Rgb565) ->
     let mut text = Text::with_alignment(text, at, MonoTextStyle::new(font, color), Alignment::Center);
     text.text_style.baseline = Baseline::Top;
     text.draw(to).map(|_| ())
+}
+
+fn own(to: &mut Band, own: &Own) -> Result<(), Infallible> {
+    let from = to.top as usize * SIDE * 2;
+    match own.dots {
+        Some(read) => {
+            if !read(own.which, from, &mut to.bytes[..]) {
+                to.clear(Rgb565::BLACK)?;
+            }
+        }
+        None => {
+            to.clear(Rgb565::BLACK)?;
+            words(to, "Choose a picture", 60, &ascii::FONT_7X13_BOLD, Rgb565::WHITE)?;
+            words(to, "on the page", 76, &ascii::FONT_7X13_BOLD, Rgb565::WHITE)?;
+        }
+    }
+    if own.dim {
+        // Half of each color
+        for dot in to.bytes.chunks_exact_mut(2) {
+            let half = (u16::from_be_bytes([dot[0], dot[1]]) >> 1) & 0x7BEF;
+            dot.copy_from_slice(&half.to_be_bytes());
+        }
+    }
+    look::over(to, own.number.then_some(own.deci_c), own.on, own.since);
+    Ok(())
 }
 
 /// The 25 LEDs, as rounded blocks would be: 22 dots each, 3 apart
@@ -282,6 +308,29 @@ mod tests {
         assert_eq!(s[64 * SIDE + 64], [0; 3]);
         assert!(shot("off", Scene::Off).iter().all(|p| *p == [0; 3]));
         shot("offline", Scene::Offline);
+    }
+
+    #[test]
+    fn a_picture_of_ones_own() {
+        // Red gets stronger to the right, blue downwards
+        fn dots(which: u8, at: usize, to: &mut [u8]) -> bool {
+            for (k, dot) in to.chunks_exact_mut(2).enumerate() {
+                let i = at / 2 + k;
+                dot.copy_from_slice(&(((i % SIDE / 4) << 11 | (i / SIDE / 4)) as u16).to_be_bytes());
+            }
+            which == 3
+        }
+        let own = Own { dots: Some(dots), which: 3, stamp: 1, dim: false, number: false, deci_c: None, on: true, since: 1_000 };
+        let a = shot("own", Scene::Own(own));
+        assert_eq!((a[0], a[127], a[127 * SIDE]), ([0; 3], [0xF8, 0, 0], [0, 0, 0xF8]));
+        let dark = shot("own-dim", Scene::Own(Own { dim: true, ..own }));
+        assert_eq!((dark[127], dark[127 * SIDE]), ([0x78, 0, 0], [0, 0, 0x78]));
+        let with = shot("own-number", Scene::Own(Own { number: true, deci_c: Some(224), ..own }));
+        assert!(with[40 * SIDE..] == a[40 * SIDE..] && with != a);
+        // None yet, or it cannot be read
+        let none = shot("own-none", Scene::Own(Own { dots: None, ..own }));
+        assert!(none.iter().any(|p| *p != [0; 3]));
+        assert!(shot("own-unread", Scene::Own(Own { which: 4, ..own })).iter().all(|p| *p == [0; 3]));
     }
 
     #[test]

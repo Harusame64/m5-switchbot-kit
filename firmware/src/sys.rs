@@ -28,6 +28,16 @@ pub fn heap() -> Heap {
     }
 }
 
+/// The part of the flash for pictures. None on a device without one, and at every call after the first
+pub fn picture_partition() -> Option<esp_idf_svc::partition::EspPartition> {
+    static TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if TAKEN.swap(true, Ordering::Relaxed) {
+        return None;
+    }
+    // SAFETY: only one at a time is allowed, and this gets here only once
+    unsafe { esp_idf_svc::partition::EspPartition::new("pictures") }.ok().flatten()
+}
+
 /// A pin to use for a while before its real use
 #[cfg(esp32s3)]
 pub fn lend<'a>(pin: &'a mut esp_idf_svc::hal::gpio::AnyIOPin<'static>) -> esp_idf_svc::hal::gpio::AnyIOPin<'a> {

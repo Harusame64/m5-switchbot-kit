@@ -14,11 +14,56 @@ pub enum Scene<'a> {
     Picture(&'a crate::art::Picture),
     /// A picture made for the display
     View(View),
+    /// A picture of the user
+    Own(Own),
     /// What the button operates, while the device is being handled
     Card(Card),
     /// Nothing for a while, so the light behind the display goes off. Not the same as a black picture:
     /// some of the pictures blink
     Off,
+}
+
+/// See [`Own::dots`]
+pub type ReadDots = fn(u8, usize, &mut [u8]) -> bool;
+
+/// A picture that somebody sent to the device, and what is drawn over it
+#[derive(Debug, Clone, Copy)]
+pub struct Own {
+    /// Reads from picture number `which`, from this byte on; false if it cannot. It has 128x128 dots of two bytes
+    /// (5-6-5, the high one first), line by line. None: there is no picture yet
+    pub dots: Option<ReadDots>,
+    pub which: u8,
+    /// Another number for another picture, also if it took the place of one
+    pub stamp: u32,
+    /// Darker, because the plug is OFF and there is only a picture for ON
+    pub dim: bool,
+    /// Whether the temperature is shown
+    pub number: bool,
+    pub deci_c: Option<i16>,
+    pub on: bool,
+    /// As in [`View`]
+    pub since: u32,
+}
+
+impl Own {
+    /// By the number, without reading the dots
+    fn key(&self) -> (bool, u32, bool, bool, Option<i16>, bool, u32) {
+        (self.dots.is_some(), self.stamp, self.dim, self.number, self.deci_c, self.on, self.since)
+    }
+}
+
+impl PartialEq for Own {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for Own {}
+
+impl core::hash::Hash for Own {
+    fn hash<H: core::hash::Hasher>(&self, to: &mut H) {
+        self.key().hash(to);
+    }
 }
 
 /// See [`crate::art::card`], which shows the same on LEDs

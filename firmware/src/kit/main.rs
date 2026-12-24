@@ -31,7 +31,7 @@ static APP: sbl_base::App = sbl_base::App {
         art::routes(server, store)?;
         condition::routes(server)
     },
-    handlers: condition::HANDLERS + 1,
+    handlers: condition::HANDLERS + art::HANDLERS,
     task: Some(Task { run: report::run, stack: 12 * 1024 }),
     settings: &report::SETTINGS,
     idle: Some(sbl_base::Idle { every_ms: 60, paint: picture, view: Some(view) }),
@@ -50,7 +50,7 @@ fn picture(ms: u32) -> sbl_base::Picture {
 fn view(ms: u32) -> Option<Scene<'static>> {
     match target::card() {
         Some(card) if !art::has_view() || card.bot || target::choosing() => Some(Scene::Card(card)),
-        _ => art::view(ms, condition::now).map(Scene::View),
+        _ => art::view(ms, condition::now),
     }
 }
 

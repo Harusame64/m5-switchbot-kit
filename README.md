@@ -18,6 +18,7 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the network.
 - **Small pictures** show what is going on, on the LEDs (ATOM Matrix) or the color display (ATOMS3R). The display has scenes
   that follow the season: a room, one that looks like an old video game, a fish tank, the window of a train, rabbits on a hill, and an anime girl.
+  You can also [show pictures of your own](docs/pictures.md).
 
   ![Three ATOMS3R with the room, the game and the anime girl](docs/images/atoms3r.png)
 
@@ -79,6 +80,7 @@ Other chips need changes: [another board](docs/customizing.md#another-board). Th
 ## Change it
 
 - [Architecture](docs/architecture.md): how the software is built
+- [Pictures of your own](docs/pictures.md): show photos or drawings on the ATOMS3R (no programming)
 - [Customizing](docs/customizing.md): how to change it, or write an app of your own
 
 This repository contains two firmware apps. The one described here is called the **KIT**. The other one, the **heater**

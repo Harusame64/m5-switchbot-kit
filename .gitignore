@@ -9,3 +9,4 @@ target/
 # Notes and tools for our own devices, a private repository cloned in here
 /dev/
 /dist/
+__pycache__/

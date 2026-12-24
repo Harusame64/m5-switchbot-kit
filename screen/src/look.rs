@@ -90,10 +90,26 @@ pub(crate) fn draw(to: &mut Band, v: &View) {
         Look::Anime => crate::anime::number(to, v.deci_c, 9, 28),
         _ => number(to, v.deci_c, 10, 12, hex(0xF8F2E6)),
     }
-    // The edge lights up for a moment when the plug was turned
-    let u = v.since as f32 / 400.0;
+    edge(to, v.on, v.since);
+}
+
+/// Over a picture of the user
+pub(crate) fn over(to: &mut Band, number_of: Option<Option<i16>>, on: bool, since: u32) {
+    if let Some(deci_c) = number_of {
+        // Readable on anything
+        for (x, y) in [(9, 12), (11, 12), (10, 11), (10, 13), (11, 13)] {
+            number(to, deci_c, x, y, hex(0x0C101E));
+        }
+        number(to, deci_c, 10, 12, [255; 3]);
+    }
+    edge(to, on, since);
+}
+
+/// It lights up for a moment when the plug was turned
+fn edge(to: &mut Band, on: bool, since: u32) {
+    let u = since as f32 / 400.0;
     if u < 1.0 {
-        let (color, a) = (if v.on { hex(0xFFD275) } else { hex(0x8FB8F0) }, (1.0 - u) * (1.0 - u));
+        let (color, a) = (if on { hex(0xFFD275) } else { hex(0x8FB8F0) }, (1.0 - u) * (1.0 - u));
         for (x, y, w, h) in [(0, 0, 128, 3), (0, 125, 128, 3), (0, 3, 3, 122), (125, 3, 3, 122)] {
             to.tint(x, y, w, h, color, a);
         }

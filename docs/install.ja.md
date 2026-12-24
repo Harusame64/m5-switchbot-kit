@@ -14,7 +14,7 @@
 | ATOM Matrix（LED 付き） | `m5-switchbot-kit-atom-matrix.bin` | `m5-switchbot-kit-atom-matrix-update.bin` |
 | 初代 ESP32 の[ほかのボード](../README.ja.md#ほかの-esp32-ボード) | `m5-switchbot-kit-esp32-devkit.bin` | `m5-switchbot-kit-esp32-devkit-update.bin` |
 
-「初めて書き込むとき」のファイルを使うと、本体の中身は設定も含めてすべて置き換わります。
+「初めて書き込むとき」のファイルを使うと設定は消えますが、[自分で入れた画像](pictures.ja.md)は残ります。人に譲るときなど、画像も含めて完全に消したいときは、「初めて書き込むとき」のファイルを選び、手順2で **Program** の前に **Erase Flash** を押してください。
 
 ## 2. 書き込む
 

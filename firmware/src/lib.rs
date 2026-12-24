@@ -19,6 +19,7 @@ mod control;
 mod lcd;
 mod motion;
 mod net;
+pub mod pictures;
 mod settings;
 mod switch;
 mod sys;
