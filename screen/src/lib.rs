@@ -120,8 +120,29 @@ fn own(to: &mut Band, own: &Own) -> Result<(), Infallible> {
             dot.copy_from_slice(&half.to_be_bytes());
         }
     }
-    look::over(to, own.number.then_some(own.deci_c), own.on, own.since);
+    look::over(to, own.number.then_some(own.deci_c), own.number && is_light(own), own.on, own.since);
     Ok(())
+}
+
+/// Whether the picture is light where the temperature is written. Every band has to get the same answer, so it looks at the
+/// picture itself: at every fourth line there
+fn is_light(own: &Own) -> bool {
+    let [across, down] = look::NUMBER;
+    let mut line = [0; 2 * SIDE];
+    let line = &mut line[..2 * across.len()];
+    let (mut sum, mut dots) = (0, 0);
+    for y in down.step_by(4) {
+        if !own.dots.is_some_and(|read| read(own.which, (y * SIDE + across.start) * 2, line)) {
+            return false;
+        }
+        for dot in line.chunks_exact(2) {
+            let c = u32::from(u16::from_be_bytes([dot[0], dot[1]]));
+            sum += (c >> 11) * 8 * 77 + (c >> 5 & 63) * 4 * 150 + (c & 31) * 8 * 29;
+            dots += 256;
+        }
+    }
+    // The middle of what the eye sees is that dark on this display
+    (sum / dots) >> u32::from(own.dim) > 100
 }
 
 /// The 25 LEDs, as rounded blocks would be: 22 dots each, 3 apart
@@ -327,6 +348,15 @@ mod tests {
         assert_eq!((dark[127], dark[127 * SIDE]), ([0x78, 0, 0], [0, 0, 0x78]));
         let with = shot("own-number", Scene::Own(Own { number: true, deci_c: Some(224), ..own }));
         assert!(with[40 * SIDE..] == a[40 * SIDE..] && with != a);
+        // The number is dark on a light picture, and light on the same one when that is darker
+        fn snow(_: u8, _: usize, to: &mut [u8]) -> bool {
+            to.chunks_exact_mut(2).for_each(|dot| dot.copy_from_slice(&0xD594u16.to_be_bytes()));
+            true
+        }
+        let on_snow = Own { dots: Some(snow), number: true, deci_c: Some(232), ..own };
+        let darkest = |shot: Vec<[u8; 3]>| shot.iter().filter(|p| p.iter().all(|c| *c < 0x28)).count();
+        let (ink, line) = (darkest(shot("own-snow", Scene::Own(on_snow))), darkest(shot("own-snow-dim", Scene::Own(Own { dim: true, ..on_snow }))));
+        assert!(ink > line && line > 0, "{ink} {line}");
         // None yet, or it cannot be read
         let none = shot("own-none", Scene::Own(Own { dots: None, ..own }));
         assert!(none.iter().any(|p| *p != [0; 3]));

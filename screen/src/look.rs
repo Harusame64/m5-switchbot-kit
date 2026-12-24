@@ -93,14 +93,18 @@ pub(crate) fn draw(to: &mut Band, v: &View) {
     edge(to, v.on, v.since);
 }
 
-/// Over a picture of the user
-pub(crate) fn over(to: &mut Band, number_of: Option<Option<i16>>, on: bool, since: u32) {
+/// Where [`over`] writes the temperature: x and y, both from and to
+pub(crate) const NUMBER: [core::ops::Range<usize>; 2] = [10..66, 12..33];
+
+/// Over a picture of the user. `light`: that part of the picture is
+pub(crate) fn over(to: &mut Band, number_of: Option<Option<i16>>, light: bool, on: bool, since: u32) {
     if let Some(deci_c) = number_of {
-        // Readable on anything
+        // White as on the pictures. With only a thin line around it, white was hard to read on snow
+        let (ink, line) = if light { (hex(0x0C101E), hex(0xFFDBBD)) } else { (hex(0xFFDBBD), hex(0x0C101E)) };
         for (x, y) in [(9, 12), (11, 12), (10, 11), (10, 13), (11, 13)] {
-            number(to, deci_c, x, y, hex(0x0C101E));
+            number(to, deci_c, x, y, line);
         }
-        number(to, deci_c, 10, 12, [255; 3]);
+        number(to, deci_c, 10, 12, ink);
     }
     edge(to, on, since);
 }
