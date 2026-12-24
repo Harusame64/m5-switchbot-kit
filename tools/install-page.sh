@@ -55,6 +55,7 @@ one atom-matrix ESP32 0x1000
 one atoms3r ESP32-S3 0x0
 one esp32-devkit ESP32 0x1000
 cp web/install.html "$page/index.html"
+cp web/atoms3r.png "$page/"
 cp LICENSE THIRD-PARTY-LICENSES.txt "$page/"
 cd "$page"
 sha ./*.bin > SHA256SUMS

@@ -9,58 +9,78 @@ header,main{padding-inline:max(16px,calc(50vw - 380px))}header{background:var(--
 h1{flex:1;margin:0;font-size:22px;line-height:1.3}h2{margin:32px 0 10px;font-size:19px}h3{margin:0;font-size:18px}p{margin:0 0 10px}main{padding-block:18px 60px}
 button{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--act);color:var(--acti);font:inherit;font-weight:600;cursor:pointer}header button{background:none;color:#fff;box-shadow:inset 0 0 0 1.5px #fff}
 :focus-visible{outline:3px solid light-dark(#1b6ef3,#8ab8ff);outline-offset:2px}
-.dev{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px}.dev div{flex:1 1 260px}.dev p{margin:0;color:var(--sub);font-size:14px}
-ol,ul{margin:0;padding-left:1.5em}li{margin-bottom:8px}a{color:inherit;text-underline-offset:3px}code,b.en{overflow-wrap:anywhere}
-.key{border-left:5px solid light-dark(#b3261e,#ff9c92);padding:2px 0 2px 14px;margin:14px 0}
+.dev{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px}.dev div{flex:1 1 150px}.dev p{margin:0;color:var(--sub);font-size:14px}
+ol,ul{margin:0;padding-left:1.5em}li{margin-bottom:8px}a{color:inherit;text-underline-offset:3px}
+small{color:var(--sub);font-size:14px}strong{color:light-dark(#b3261e,#ff9c92)}.dev img,.dev svg{flex:none}
+details{margin-top:14px}summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600}
 </style></head><body>
 <header><h1><span lang="ja">m5-switchbot-kit を書き込む</span><span lang="en">Install m5-switchbot-kit</span></h1><button id="other"><span lang="ja">English</span><span lang="en">日本語</span></button></header>
 <main>
-<p><span lang="ja">パソコンの Chrome か Edge で、このページから本体に書き込めます。初めてのときも、更新のときも、同じボタンです。更新では、設定も自分で入れた画像も残ります。</span><span lang="en">Write the program to your device from this page, with Chrome or Edge on a computer. The same button is for the first time and for updates. An update keeps your settings and your pictures.</span></p>
+<p><span lang="ja">パソコンの Chrome か Edge で使えます。更新しても、設定は消えません。</span><span lang="en">For Chrome or Edge on a computer. Updates keep your settings.</span></p>
 
-<h2><span lang="ja">1. 本体をつなぐ</span><span lang="en">1. Connect the device</span></h2>
-<p><span lang="ja">データ通信のできる USB ケーブルでパソコンにつなぎます。Mac で「アクセサリの接続を許可しますか？」と出たら、許可してください。</span><span lang="en">Use a USB cable that carries data. If a Mac asks whether the accessory may connect, allow it.</span></p>
+<h2><span lang="ja">1. USB ケーブルでつなぐ</span><span lang="en">1. Connect the USB cable</span></h2>
+<p><span lang="ja">Mac で接続の許可を聞かれたら、許可します。</span><span lang="en">If a Mac asks whether to allow it, allow it.</span></p>
 
 <h2><span lang="ja">2. 本体に合うボタンを押す</span><span lang="en">2. Press the button of your device</span></h2>
-<div class="dev"><div><h3>ATOMS3R</h3><p><span lang="ja">液晶付き</span><span lang="en">With a display</span></p></div><esp-web-install-button manifest="atoms3r.json"><button slot="activate" aria-label="ATOMS3R: 書き込む / Install"><span lang="ja">書き込む</span><span lang="en">Install</span></button><span slot="unsupported"><span lang="ja">このブラウザでは使えません</span><span lang="en">This browser cannot do it</span></span><span slot="not-allowed">https</span></esp-web-install-button></div>
-<div class="dev"><div><h3>ATOM Matrix</h3><p><span lang="ja">5×5 の LED 付き</span><span lang="en">With 5 x 5 LEDs</span></p></div><esp-web-install-button manifest="atom-matrix.json"><button slot="activate" aria-label="ATOM Matrix: 書き込む / Install"><span lang="ja">書き込む</span><span lang="en">Install</span></button><span slot="unsupported"><span lang="ja">このブラウザでは使えません</span><span lang="en">This browser cannot do it</span></span><span slot="not-allowed">https</span></esp-web-install-button></div>
-<div class="dev"><div><h3><span lang="ja">ほかの ESP32 ボード</span><span lang="en">Another ESP32 board</span></h3><p><span lang="ja">初代 ESP32、LED も液晶もないもの。ATOM Matrix には使わないでください</span><span lang="en">With the first ESP32, no LEDs and no display. Not for the ATOM Matrix</span></p></div><esp-web-install-button manifest="esp32-devkit.json"><button slot="activate" aria-label="ESP32: 書き込む / Install"><span lang="ja">書き込む</span><span lang="en">Install</span></button><span slot="unsupported"><span lang="ja">このブラウザでは使えません</span><span lang="en">This browser cannot do it</span></span><span slot="not-allowed">https</span></esp-web-install-button></div>
+<div class="dev"><img src="atoms3r.png" width="84" height="83" alt=""><div><h3>ATOMS3R</h3><p><span lang="ja">液晶付き</span><span lang="en">With a display</span></p></div><esp-web-install-button manifest="atoms3r.json"><button slot="activate" aria-label="ATOMS3R: 書き込む / Install"><span lang="ja">書き込む</span><span lang="en">Install</span></button><span slot="unsupported"><span lang="ja">Chrome か Edge を使ってください</span><span lang="en">Please use Chrome or Edge</span></span><span slot="not-allowed"><span lang="ja">https:// のページから開いてください</span><span lang="en">Please open this page with https://</span></span></esp-web-install-button></div>
+<div class="dev"><svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true"><rect x="2" y="2" width="80" height="80" rx="12" fill="#d9dcdb"/><rect x="12" y="12" width="60" height="60" rx="4" fill="#111716"/><circle cx="22" cy="22" r="3" fill="#444c4b"/><circle cx="32" cy="22" r="3" fill="#ff7a59"/><circle cx="42" cy="22" r="3" fill="#444c4b"/><circle cx="52" cy="22" r="3" fill="#ff7a59"/><circle cx="62" cy="22" r="3" fill="#444c4b"/><circle cx="22" cy="32" r="3" fill="#ff7a59"/><circle cx="32" cy="32" r="3" fill="#ff7a59"/><circle cx="42" cy="32" r="3" fill="#ff7a59"/><circle cx="52" cy="32" r="3" fill="#ff7a59"/><circle cx="62" cy="32" r="3" fill="#ff7a59"/><circle cx="22" cy="42" r="3" fill="#ff7a59"/><circle cx="32" cy="42" r="3" fill="#ff7a59"/><circle cx="42" cy="42" r="3" fill="#ff7a59"/><circle cx="52" cy="42" r="3" fill="#ff7a59"/><circle cx="62" cy="42" r="3" fill="#ff7a59"/><circle cx="22" cy="52" r="3" fill="#444c4b"/><circle cx="32" cy="52" r="3" fill="#ff7a59"/><circle cx="42" cy="52" r="3" fill="#ff7a59"/><circle cx="52" cy="52" r="3" fill="#ff7a59"/><circle cx="62" cy="52" r="3" fill="#444c4b"/><circle cx="22" cy="62" r="3" fill="#444c4b"/><circle cx="32" cy="62" r="3" fill="#444c4b"/><circle cx="42" cy="62" r="3" fill="#ff7a59"/><circle cx="52" cy="62" r="3" fill="#444c4b"/><circle cx="62" cy="62" r="3" fill="#444c4b"/></svg><div><h3>ATOM Matrix</h3><p><span lang="ja">5×5 の LED 付き</span><span lang="en">With 5 x 5 LEDs</span></p></div><esp-web-install-button manifest="atom-matrix.json"><button slot="activate" aria-label="ATOM Matrix: 書き込む / Install"><span lang="ja">書き込む</span><span lang="en">Install</span></button><span slot="unsupported"><span lang="ja">Chrome か Edge を使ってください</span><span lang="en">Please use Chrome or Edge</span></span><span slot="not-allowed"><span lang="ja">https:// のページから開いてください</span><span lang="en">Please open this page with https://</span></span></esp-web-install-button></div>
+<details><summary><span lang="ja">ほかの ESP32 ボード</span><span lang="en">Another ESP32 board</span></summary>
+<div class="dev"><div><h3><span lang="ja">LED も液晶もないボード</span><span lang="en">No LEDs, no display</span></h3><p><span lang="ja">初代 ESP32 用。ATOM Matrix には使わないでください</span><span lang="en">For the first ESP32. Not for the ATOM Matrix</span></p></div><esp-web-install-button manifest="esp32-devkit.json"><button slot="activate" aria-label="ESP32: 書き込む / Install"><span lang="ja">書き込む</span><span lang="en">Install</span></button><span slot="unsupported"><span lang="ja">Chrome か Edge を使ってください</span><span lang="en">Please use Chrome or Edge</span></span><span slot="not-allowed"><span lang="ja">https:// のページから開いてください</span><span lang="en">Please open this page with https://</span></span></esp-web-install-button></div>
+</details>
 
-<h2><span lang="ja">3. 出てくる画面に答える</span><span lang="en">3. Answer what comes up</span></h2>
+<h2><span lang="ja">3. 順番に押す</span><span lang="en">3. Press these in order</span></h2>
+<p lang="ja">途中から英語の画面になります。</p>
 <ol lang="ja">
-<li>小さな窓に機器の一覧が出ます。本体を選んで「接続」を押します。どれか分からないときは、ケーブルを一度抜いてください。一覧から消えた名前が本体です。</li>
-<li>ここからは英語の画面です。<b class="en">Install m5-switchbot-kit</b> を押します。</li>
-<li><b class="en">Erase device</b> と出たら、<b>チェックは入れずに Next</b> を押します。</li>
-<li><b class="en">Install</b> を押し、1〜2分待ちます。終わるまで、ケーブルを抜いたりページを閉じたりしないでください。</li>
-<li><b class="en">Installation complete!</b> と出たら成功です。<b class="en">Next</b> を押して、窓を閉じます。</li>
+<li>一覧から本体を選び、「接続」</li>
+<li><b>Install m5-switchbot-kit</b></li>
+<li><b>Erase device</b> は、<strong>チェックを入れずに Next</strong><br><small>入れると、設定も画像も消えます</small></li>
+<li><b>Install</b> を押して、約2分待つ<br><small>ケーブルを抜かず、ページも閉じないでください。% が増えていれば進んでいます</small></li>
+<li><b>Installation complete!</b> が出たら <b>Next</b></li>
+<li>本体が動き出さなければ、ケーブルを抜き差しする</li>
 </ol>
 <ol lang="en">
-<li>A small window lists the devices. Pick yours and press <b>Connect</b>. Not sure which one it is? Unplug the cable: the name that disappears is your device.</li>
-<li>Press <b>Install m5-switchbot-kit</b>.</li>
-<li>When it says <b>Erase device</b>, <b>leave the box empty and press Next</b>.</li>
-<li>Press <b>Install</b> and wait 1 to 2 minutes. Do not unplug the cable or close the page.</li>
-<li><b>Installation complete!</b> means that it worked. Press <b>Next</b> and close the window.</li>
+<li>Pick your device in the list, and <b>Connect</b></li>
+<li><b>Install m5-switchbot-kit</b></li>
+<li><b>Erase device</b>: <strong>leave the box empty, and Next</strong><br><small>With a check mark, settings and pictures are lost</small></li>
+<li><b>Install</b>, and wait about 2 minutes<br><small>Leave the cable in and the page open. It is working as long as the % goes up</small></li>
+<li><b>Installation complete!</b>, then <b>Next</b></li>
+<li>If the device does not start, unplug it and plug it in again</li>
 </ol>
-<p class="key"><span lang="ja">Erase device にチェックを入れると、設定も画像もすべて消えます。人に譲るときなど、完全に消したいときだけ使ってください。</span><span lang="en">With a check mark at Erase device, all settings and pictures are lost. Use it only for that, for example before you give the device away.</span></p>
-<p><span lang="ja">本体は自動で再起動します。1分ほど待っても動き出さないときだけ、USB ケーブルを一度抜いて、つなぎ直してください。初めての場合は、次に<a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方">Wi-Fi につなぎます</a>。</span><span lang="en">The device restarts by itself. Only if nothing happens for a minute, unplug it and plug it in again. After the first time, go on with <a href="https://github.com/Harusame64/m5-switchbot-kit#start">the Wi-Fi</a>.</span></p>
+<p><span lang="ja">初めての場合は、次に<a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方">Wi-Fi につなぎます</a>。</span><span lang="en">The first time, go on with <a href="https://github.com/Harusame64/m5-switchbot-kit#start">the Wi-Fi</a>.</span></p>
 
-<h2><span lang="ja">このページについて</span><span lang="en">About this page</span></h2>
+<details><summary><span lang="ja">うまくいかないとき</span><span lang="en">If it does not work</span></summary>
 <ul lang="ja">
-<li>ボタンを押して機器を選ぶまで、USB の機器には何もしません。</li>
-<li>何かをインターネットに送ることはありません。</li>
-<li>ソースはすべて <a href="https://github.com/Harusame64/m5-switchbot-kit">GitHub</a> で読めます。書き込むファイルの SHA-256 は<a href="SHA256SUMS">こちら</a>です。</li>
-<li>書き込みには、多くの ESP32 のソフトが使っている <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> を使っています。</li>
-<li>チップのメーカーの公式ツールで書き込みたい場合は、<a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/docs/install.ja.md">画像付きの手順</a>があります。</li>
+<li><b>どれが本体か分からない</b>: ケーブルを抜くと、一覧から消える名前が本体です。</li>
+<li><b>Failed to open serial port</b>: ほかのタブやソフトが本体を使っています。閉じてから、やり直してください。</li>
 </ul>
 <ul lang="en">
-<li>It does nothing with your USB devices until you press a button and pick one.</li>
-<li>It sends nothing to the internet.</li>
-<li>All of the source is on <a href="https://github.com/Harusame64/m5-switchbot-kit">GitHub</a>. The SHA-256 of the files it writes: <a href="SHA256SUMS">here</a>.</li>
-<li>The writing is done by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>, which many ESP32 projects use.</li>
-<li>Do you prefer the tool of the chip's maker? There are <a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/docs/install.md">steps with pictures</a>.</li>
+<li><b>Which one is my device?</b> The name that disappears when you unplug it.</li>
+<li><b>Failed to open serial port:</b> another tab or program is using the device. Close it and try again.</li>
+</ul></details>
+<details><summary><span lang="ja">このページについて</span><span lang="en">About this page</span></summary>
+<ul lang="ja">
+<li>ボタンを押して機器を選ぶまで、USB の機器には何もしません。インターネットにも何も送りません。</li>
+<li>ソースは <a href="https://github.com/Harusame64/m5-switchbot-kit">GitHub</a> で読めます。書き込むファイルの SHA-256 は<a href="SHA256SUMS">こちら</a>です。</li>
+<li>書き込みには、多くの ESP32 のソフトが使っている <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> を使っています。</li>
+<li>チップのメーカーの公式ツールで書き込む、<a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/docs/install.ja.md">画像付きの手順</a>もあります。</li>
+<li>人に譲るときなど、すべて消したいときは、<b>Erase device</b> にチェックを入れてください。</li>
 </ul>
+<ul lang="en">
+<li>It does nothing with your USB devices until you press a button and pick one. It sends nothing to the internet.</li>
+<li>The source is on <a href="https://github.com/Harusame64/m5-switchbot-kit">GitHub</a>. The SHA-256 of the files it writes: <a href="SHA256SUMS">here</a>.</li>
+<li>The writing is done by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>, which many ESP32 projects use.</li>
+<li>There are also <a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/docs/install.md">steps with pictures</a> for the tool of the chip's maker.</li>
+<li>To erase everything, for example before you give the device away, set the check mark at <b>Erase device</b>.</li>
+</ul></details>
 </main>
 <script>
 const say=l=>{document.documentElement.lang=l;document.title=l=='ja'?'m5-switchbot-kit を書き込む':'Install m5-switchbot-kit'};
 say(/^ja/.test(navigator.language)?'ja':'en');
 document.getElementById('other').onclick=()=>say(document.documentElement.lang=='ja'?'en':'ja');
+// When it is done, ESP Web Tools opens the port once more, and that can leave the chip waiting instead of starting. So reset it
+// once more, with both lines released at the end. These names are private to ESP Web Tools: look at them when its version changes
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+setInterval(async()=>{const d=document.querySelector('ewt-install-dialog');if(d?._installState?.state!='finished'){if(d)d.started=false;return}
+if(d.started||!d.port?.writable)return;d.started=true;
+try{await d.port.setSignals({dataTerminalReady:false,requestToSend:true});await wait(150);await d.port.setSignals({dataTerminalReady:false,requestToSend:false})}catch(e){console.warn('no reset:',e)}},300);
 </script></body></html>
