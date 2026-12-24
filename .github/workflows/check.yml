@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: node tools/check-pages.mjs
       - run: shellcheck --severity=error build.sh tools/*.sh
-      - run: pipx run ruff check --line-length 128 tools screen/art
+      - run: pipx run ruff==0.17.8 check --line-length 128 tools screen/art
 
   firmware:
     # Slow, so only when started by hand (Actions, Check, Run workflow)
