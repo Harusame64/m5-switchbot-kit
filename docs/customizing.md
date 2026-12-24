@@ -149,7 +149,7 @@ No color value may be above `MAX` (20 of 255). Otherwise the device gets hot whe
 
 ### A new picture for the display
 
-The scenes of the ATOMS3R (room, game, anime) are in `screen/src/look.rs` and `anime.rs`. They are drawn anew for every frame, from the
+The scenes of the ATOMS3R (room, game, tank, train, anime) are in `screen/src/look.rs`, `look/` and `anime.rs`. They are drawn anew for every frame, from the
 time, the temperature and the state of the plug. You can see them without a device. This writes a picture file for each scene to the
 folder `shots`:
 

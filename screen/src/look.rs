@@ -1,8 +1,11 @@
-//! The pictures made for the display: a room in dots, a running game, and a character by the light of a stove.
-//! The room and the game are drawn anew each time from a few shapes. Numbers are dots of the display unless noted
+//! The pictures made for the display: a room in dots, a running game, a fish tank, a train, and a character by the light of a
+//! stove. All but the character are drawn anew each time from a few shapes. Numbers are dots of the display unless noted
 use sbl_core::screen::{Feast, Look, Season, View};
 
 use crate::Band;
+
+mod tank;
+mod train;
 
 pub(crate) type Rgb = [u8; 3];
 
@@ -71,10 +74,12 @@ pub(crate) fn draw(to: &mut Band, v: &View) {
     match v.look {
         Look::Game => game(to, &n, v.far as i32, v.season, v.feast),
         Look::Anime => crate::anime::draw(to, n.t, n.hour, n.lit, v.deci_c.is_some_and(|d| d < 180), v.on, v.season),
-        _ => room(to, &n, v.season, v.feast),
+        Look::Tank => tank::draw(to, &n, v.season, v.feast),
+        Look::Train => train::draw(to, &n, v.far as i32, v.season, v.feast),
+        Look::Room => room(to, &n, v.season, v.feast),
     }
     match v.look {
-        Look::Game => {
+        Look::Game | Look::Tank | Look::Train => {
             number(to, v.deci_c, 11, 13, hex(0x0C101E));
             number(to, v.deci_c, 10, 12, [255; 3]);
         }
@@ -629,8 +634,8 @@ const HERO: [&[u8; 8]; 11] = [
     b"kssssssw", b".kkkkkkk",
 ];
 
-/// What stands in the way of the runner on the ground at `x`: a tree, or something lower. `c` makes a color fit the hour
-fn obstacle(to: &mut Band, x: i32, tall: bool, season: Season, new_year: bool, c: impl Fn(u32) -> Rgb) {
+/// What stands in the way of the runner at `x`, standing on `ground`: a tree, or something lower. `c` makes a color fit the hour
+fn obstacle(to: &mut Band, ground: i32, x: i32, tall: bool, season: Season, new_year: bool, c: impl Fn(u32) -> Rgb) {
     let rects: &[(i32, i32, i32, i32, u32)] = match (season, tall) {
         // A daruma
         (Season::Winter, false) if new_year => &[
@@ -670,7 +675,7 @@ fn obstacle(to: &mut Band, x: i32, tall: bool, season: Season, new_year: bool, c
     };
     // x, height of the top edge above the ground, width, height
     for &(i, top, w, h, color) in rects {
-        to.rect(x + i, 104 - top, w, h.min(top), c(color));
+        to.rect(x + i, ground - top, w, h.min(top), c(color));
     }
     let discs: &[(i32, i32, i32, u32)] = match (season, tall) {
         (Season::Spring, true) => &[(-4, 16, 8, 0xE890AC), (5, 17, 7, 0xEE9CB6), (0, 23, 8, 0xF6B4C8), (-2, 25, 4, 0xFFD0DE)],
@@ -679,11 +684,11 @@ fn obstacle(to: &mut Band, x: i32, tall: bool, season: Season, new_year: bool, c
         _ => &[],
     };
     for &(i, up, r, color) in discs {
-        disc(x + i, 104 - up, r, |x, y, w| to.rect(x, y, w, 2, c(color)));
+        disc(x + i, ground - up, r, |x, y, w| to.rect(x, y, w, 2, c(color)));
     }
     if (season, tall) == (Season::Summer, false) {
         for i in [-5, -1, 3] {
-            to.rect(x + i, 104 - 13, 2, 11, c(0x1C5A30));
+            to.rect(x + i, ground - 13, 2, 11, c(0x1C5A30));
         }
     }
 }
@@ -748,7 +753,7 @@ fn game(to: &mut Band, n: &Now, far: i32, season: Season, feast: Option<Feast>) 
     let mut jump = 0.0f32;
     for i in 0..2 {
         let x = (i * 128 - far + 90).rem_euclid(256) - 15;
-        obstacle(to, x, i == 1, season, feast == Some(Feast::NewYear), c);
+        obstacle(to, 104, x, i == 1, season, feast == Some(Feast::NewYear), c);
         let d = (x - 42) as f32 / 29.0;
         jump = jump.max(1.0 - d * d);
     }

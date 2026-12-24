@@ -41,15 +41,19 @@ pub enum Look {
     Room = 0,
     Game = 1,
     Anime = 2,
+    Tank = 3,
+    Train = 4,
 }
 
 impl Look {
-    pub const ALL: [Look; 3] = [Look::Room, Look::Game, Look::Anime];
+    pub const ALL: [Look; 5] = [Look::Room, Look::Game, Look::Anime, Look::Tank, Look::Train];
     pub fn name(self) -> &'static str {
         match self {
             Look::Room => "room",
             Look::Game => "game",
             Look::Anime => "anime",
+            Look::Tank => "tank",
+            Look::Train => "train",
         }
     }
     pub fn from_name(s: &str) -> Option<Self> {
@@ -125,7 +129,7 @@ pub struct View {
     pub on: bool,
     /// How long it has been ON or OFF (ms), up to [`SETTLED_MS`]. That long if it was so from the start
     pub since: u32,
-    /// How far the runner of the game has come (dots)
+    /// How far the runner of the game or the train has come (dots)
     pub far: u32,
     /// 0.1 degrees. None: not known
     pub deci_c: Option<i16>,
@@ -153,6 +157,7 @@ impl Stage {
     /// Dots a second
     const WALK: u32 = 42;
     const RUN: u32 = 76;
+    const TRAIN: u32 = 90;
 
     #[allow(clippy::new_without_default)]
     pub const fn new() -> Self {
@@ -171,8 +176,14 @@ impl Stage {
         // After it was not shown for a while the runner goes on from where it was
         let step = gap.min(100);
         self.last = ms;
-        self.far += u64::from(step * if on { Self::RUN } else { Self::WALK });
         let since = self.turned.map_or(SETTLED_MS, |at| ms.wrapping_sub(at).min(SETTLED_MS));
+        self.far += u64::from(step * match (look, on) {
+            // It takes a moment to go and to stop
+            (Look::Train, true) => Self::TRAIN * since / SETTLED_MS,
+            (Look::Train, false) => Self::TRAIN * (SETTLED_MS - since) / SETTLED_MS,
+            (_, true) => Self::RUN,
+            (_, false) => Self::WALK,
+        });
         if since == SETTLED_MS {
             self.turned = None; // or it would come round again after 49 days
         }
@@ -180,14 +191,15 @@ impl Stage {
         let every = match look {
             _ if since < SETTLED_MS => 1,
             Look::Game => 1,
-            Look::Room => 66,
+            Look::Train if on => 1,
+            Look::Room | Look::Tank | Look::Train => 66,
             Look::Anime => 83,
         };
         let ms = ms % 14_400_000 / every * every;
         let season = season.unwrap_or(Season::of(date));
         let feast = Feast::of(date).filter(|_| season == Season::Winter);
         // Starts anew after 3 hours or more: what is far away is drawn with less exact numbers
-        View { look, ms, on, since, far: if look == Look::Game { (self.far / 1000 % 1_000_000) as u32 } else { 0 }, deci_c, minute, season, feast }
+        View { look, ms, on, since, far: if matches!(look, Look::Game | Look::Train) { (self.far / 1000 % 1_000_000) as u32 } else { 0 }, deci_c, minute, season, feast }
     }
 }
 
@@ -225,7 +237,7 @@ mod tests {
             assert_eq!(Look::from_code(l as u8), Some(l));
         }
         assert_eq!(Look::from_name(""), None);
-        assert_eq!(Look::from_code(3), None);
+        assert_eq!(Look::from_code(5), None);
         for s in Season::ALL {
             assert_eq!(Season::from_name(s.name()), Some(s));
             assert_eq!(Season::from_code(s as u8), Some(s));
@@ -259,6 +271,23 @@ mod tests {
         let far = at(15_400, false).far;
         assert!(at(900_000, false).far <= far + 5);
         assert_eq!(at(5_310, false).since, SETTLED_MS);
+    }
+
+    #[test]
+    fn the_train_goes_only_while_on() {
+        let mut s = Stage::new();
+        let mut at = |ms, on| s.view(Look::Train, None, ms, on, None, None, None).far;
+        let far = at(5_000, false);
+        assert_eq!(at(5_100, false), far);
+        for i in 0..11 {
+            at(5_200 + i * 100, true);
+        }
+        let far = at(6_300, true);
+        assert_eq!(at(6_400, true), far + 9);
+        for i in 0..11 {
+            at(6_500 + i * 100, false);
+        }
+        assert_eq!(at(7_600, false), at(7_700, false));
     }
 
     #[test]
