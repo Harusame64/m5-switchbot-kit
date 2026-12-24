@@ -1,0 +1,18 @@
+[package]
+name = "sbl-screen"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Draws what the display of the ATOMS3R shows. Does not allocate; testable on a PC"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+sbl-core = { path = "../core" }
+embedded-graphics = { version = "0.8", default-features = false }
+qrcodegen-no-heap = "1.8"
+
+[dev-dependencies]
+rqrr = { version = "0.9", default-features = false }   # reads our QR codes back

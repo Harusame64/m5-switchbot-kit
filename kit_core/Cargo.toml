@@ -1,0 +1,13 @@
+[package]
+name = "kit-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Hardware-independent parts of the KIT (automations set on the page). Does not allocate"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+sbl-core = { path = "../core" }

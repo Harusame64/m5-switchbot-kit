@@ -1,0 +1,5 @@
+# ATOMS3R (ESP32-S3-PICO-1-N8R8), on top of sdkconfig.defaults. Options that only the ESP32 has are ignored here
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+# The USB port is the chip's own
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_BT_CTRL_BLE_MAX_ACT=3

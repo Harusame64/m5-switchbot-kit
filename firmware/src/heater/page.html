@@ -1,0 +1,11 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ヒーター</title><link rel="icon" href="data:,">
+<style>/*include ui_web/base.css*/
+.big{font-size:46px;font-weight:750;line-height:1.1}.big small{display:inline;font-size:22px;color:inherit}.big+.sub{margin-top:2px}
+.lg{display:grid;gap:8px}.lg li{display:flex;gap:10px;align-items:start}.lg i{flex:none;width:14px;height:14px;margin-top:5px;border-radius:4px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.5)}</style></head><body>
+<header class="row"><div class="sp"><h1 id="host">…</h1><span class="sub" id="clock"></span></div><nav id="nav"></nav></header>
+<main><div class="alert" id="alert" role="alert" hidden></div>
+<section data-tab="home"><div class="cards" id="cards"></div></section>
+<section data-tab="log" hidden><ul class="list" id="log"></ul></section>
+<section data-tab="setup" hidden><div class="seg" id="sub" style="max-width:420px;margin-bottom:18px"></div><div id="unit"></div><div id="leds" hidden></div></section></main>
+<p class="toast" id="toast" role="status" hidden></p>
+<script src="/app.js?v=@" onerror="setTimeout(()=>location.reload(),3000)"></script></body></html>

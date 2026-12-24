@@ -1,0 +1,33 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>設定</title>
+<style>:root{color-scheme:light dark}body{font:1em/1.6 system-ui,sans-serif;max-width:32em;margin:1em auto;padding:0 1em}
+h1{font-size:1.2em}label{display:block;margin-top:1em}input,select{font:inherit;width:100%;box-sizing:border-box;padding:.3em}
+small{display:block;opacity:.7}button{font:inherit;padding:.4em 1em;margin-top:1.2em}#msg{min-height:1.6em}</style>
+<h1>設定</h1><p><a href="/">← もどる</a></p>
+<p><small>変えた項目だけを保存します。欄を空にして保存すると、その項目は最初の値に戻ります。</small></p><form id="f" onsubmit="return false"></form><button id="save" disabled>保存して再起動</button><p id="msg" role="status"></p>
+<script>
+const $=i=>document.getElementById(i),f=$('f');let items=[];
+const val=d=>d.temp!=null?d.temp.toFixed(1)+'℃ '+d.hum+'%':d.on!=null?(d.on?'ON ':'OFF ')+d.watts.toFixed(1)+' W':'–';
+const who=d=>d.name||`${d.model}（…${d.mac.slice(-4)}）`;
+// Device pickers. Adds devices as they are found (never changes the text of the field in use)
+const picks=ds=>{for(const s of items.filter(s=>s.pick)){const e=f.elements[s.key];
+for(const d of ds.filter(d=>s.pick=='plug'?d.ctl:d.temp!=null)){let o=[...e.options].find(o=>o.value==d.mac);if(!o)e.add(o=new Option('',d.mac));
+const t=who(d)+' '+val(d);if(o.text!=t&&(!o.text||e!=document.activeElement))o.text=t}}};
+const look=async()=>{try{picks((await(await fetch('/api/status')).json()).devices)}catch(e){}setTimeout(look,5000)};
+const field=s=>{const l=document.createElement('label'),i=document.createElement(s.pick?'select':'input'),h=document.createElement('small');
+l.textContent=s.label;i.name=s.key;i.maxLength=s.max;i.autocomplete='off';
+if(s.pick){i.add(new Option(s.value?'最初の値に戻す':'選んでください',''));if(s.value)i.add(new Option(s.value+'（見えない）',s.value));i.value=s.value}
+else if(s.secret){i.type='password';i.placeholder=s.set?'保存済み（変えないなら空のまま）':'まだ無い'}else i.value=s.value;
+h.textContent=s.hint;l.append(i,h);return l};
+const load=async()=>{try{items=(await(await fetch('/api/settings')).json()).items;f.replaceChildren(...items.map(field));$('save').disabled=false;if(items.some(s=>s.pick))look()}
+catch(e){$('msg').textContent='読めません'}};
+$('save').onclick=async()=>{const v=s=>f.elements[s.key].value;
+const body=items.filter(s=>s.secret?v(s)!=='':v(s)!==s.value).map(s=>`${s.key}=${v(s)}`).join('\n');
+if(!body){$('msg').textContent='変えた項目がありません';return}
+if(/[\r\t]/.test(body)){$('msg').textContent='改行やタブは使えません';return}
+$('save').disabled=true;$('msg').textContent='保存しています…';
+try{const r=await fetch('/api/settings',{method:'POST',headers:{'X-SBL':'1'},body});
+if(r.ok){$('msg').textContent='保存しました。再起動しています（20 秒ほど）…';const h=f.elements.host,to=h&&h.value!==items.find(s=>s.key==='host').value&&location.hostname.endsWith('.local')?`http://${h.value||items.find(s=>s.key==='host').default||'switchbot'}.local/`:'/';
+setTimeout(()=>location.href=to,20000)}
+else{$('msg').textContent=await r.text();$('save').disabled=false}}catch(e){$('msg').textContent='送れません';$('save').disabled=false}};
+load()</script>

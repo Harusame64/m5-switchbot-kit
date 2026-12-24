@@ -1,0 +1,225 @@
+//! Direct calls into ESP-IDF. `unsafe` appears only in this file.
+#![allow(unsafe_code)]
+
+use std::ffi::{c_char, c_void, CStr, CString};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::OnceLock;
+
+use anyhow::Context as _;
+use esp_idf_svc::handle::RawHandle as _;
+use esp_idf_svc::nvs::{EspNvs, NvsDefault};
+use esp_idf_svc::sys;
+
+pub struct Heap {
+    pub free: usize,
+    pub min: usize,
+    pub largest: usize,
+}
+
+pub fn heap() -> Heap {
+    const CAPS: u32 = sys::MALLOC_CAP_8BIT | sys::MALLOC_CAP_INTERNAL;
+    // SAFETY: these only return values and may be called from any task
+    unsafe {
+        Heap {
+            free: sys::heap_caps_get_free_size(CAPS),
+            min: sys::heap_caps_get_minimum_free_size(CAPS),
+            largest: sys::heap_caps_get_largest_free_block(CAPS),
+        }
+    }
+}
+
+/// A pin to use for a while before its real use
+#[cfg(esp32s3)]
+pub fn lend<'a>(pin: &'a mut esp_idf_svc::hal::gpio::AnyIOPin<'static>) -> esp_idf_svc::hal::gpio::AnyIOPin<'a> {
+    // SAFETY: the owner cannot use it meanwhile
+    unsafe { pin.reborrow() }
+}
+
+/// Memory outside the chip: free and in all. All is 0 on a device (or in a build) without it
+pub fn psram() -> (usize, usize) {
+    // SAFETY: only returns values
+    unsafe { (sys::heap_caps_get_free_size(sys::MALLOC_CAP_SPIRAM), sys::heap_caps_get_total_size(sys::MALLOC_CAP_SPIRAM)) }
+}
+
+/// Stores a value. `EspNvs` erases the old one first, so after a power failure in between there would be none: a plug left ON
+/// would be forgotten, or a default would apply. ESP-IDF itself writes the new one first. If it fails, the old one is still there
+pub fn nvs_set_blob(nvs: &EspNvs<NvsDefault>, key: &str, data: &[u8]) -> anyhow::Result<()> {
+    let key = CString::new(key).context("key")?;
+    // SAFETY: the handle is open as long as `nvs` lives; key and data live until the calls return, which copy them
+    unsafe {
+        sys::esp!(sys::nvs_set_blob(nvs.handle(), key.as_ptr(), data.as_ptr().cast(), data.len()))?;
+        sys::esp!(sys::nvs_commit(nvs.handle()))?;
+    }
+    Ok(())
+}
+
+/// The same for text
+pub fn nvs_set_str(nvs: &EspNvs<NvsDefault>, key: &str, value: &str) -> anyhow::Result<()> {
+    let (key, value) = (CString::new(key).context("key")?, CString::new(value).context("value")?);
+    // SAFETY: as above
+    unsafe {
+        sys::esp!(sys::nvs_set_str(nvs.handle(), key.as_ptr(), value.as_ptr()))?;
+        sys::esp!(sys::nvs_commit(nvs.handle()))?;
+    }
+    Ok(())
+}
+
+/// Milliseconds since boot (wraps after about 49 days)
+pub fn uptime_ms() -> u32 {
+    // SAFETY: only returns a value
+    (unsafe { sys::esp_timer_get_time() } / 1000) as u32
+}
+
+pub fn uptime_s() -> u32 {
+    // SAFETY: only returns a value
+    (unsafe { sys::esp_timer_get_time() } / 1_000_000) as u32
+}
+
+/// Sets local time to Japan (NTP sets UTC)
+pub fn set_japan_time() {
+    std::env::set_var("TZ", "JST-9");
+    // SAFETY: only rereads TZ. Called first thing at boot, before any other thread converts times
+    unsafe { sys::tzset() };
+}
+
+/// Local time. None until NTP has set the clock
+pub fn local_time() -> Option<crate::Clock> {
+    // SAFETY: time only returns a value. localtime_r writes only to the tm passed in
+    let tm = unsafe {
+        let now = sys::time(core::ptr::null_mut());
+        let mut tm: sys::tm = core::mem::zeroed();
+        if sys::localtime_r(&now, &mut tm).is_null() {
+            return None;
+        }
+        tm
+    };
+    let year = u16::try_from(tm.tm_year + 1900).ok().filter(|y| *y >= 2025)?;
+    let b = |v: i32| u8::try_from(v).unwrap_or(0);
+    Some(crate::Clock {
+        year,
+        month: b(tm.tm_mon + 1),
+        day: b(tm.tm_mday),
+        hour: b(tm.tm_hour),
+        minute: b(tm.tm_min),
+        weekday: b(tm.tm_wday),
+    })
+}
+
+pub fn reset_reason() -> u32 {
+    // SAFETY: only returns a value
+    unsafe { sys::esp_reset_reason() }
+}
+
+/// Has the current task watched. Restarts if `feed` stops being called (the timeout is TASK_WDT in sdkconfig)
+pub fn watch_this_task() {
+    // SAFETY: NULL means "current task". On failure it is merely not watched
+    unsafe { sys::esp_task_wdt_add(core::ptr::null_mut()) };
+}
+
+pub fn feed() {
+    // SAFETY: calling from an unwatched task merely returns an error
+    unsafe { sys::esp_task_wdt_reset() };
+}
+
+/// When to restart (seconds since boot). 0 means not requested
+static RESTART_AT: AtomicU32 = AtomicU32::new(0);
+
+/// Requests a restart a little later (to finish sending the page's reply). The BLE loop performs it
+pub fn restart_after(secs: u32) {
+    RESTART_AT.store(uptime_s().saturating_add(secs).max(1), Ordering::Relaxed);
+}
+
+pub fn restart_pending() -> bool {
+    RESTART_AT.load(Ordering::Relaxed) != 0
+}
+
+pub fn restart_due(now: u32) -> bool {
+    let at = RESTART_AT.load(Ordering::Relaxed);
+    at != 0 && now >= at
+}
+
+pub fn restart() -> ! {
+    // SAFETY: does not return
+    unsafe { sys::esp_restart() }
+}
+
+/// Cancels a BLE connection attempt in progress. Does nothing if there is none
+pub fn cancel_connect() {
+    // SAFETY: may be called from any task. The result reaches connect as a failure
+    unsafe { sys::ble_gap_conn_cancel() };
+}
+
+/// Give up on a peer: cancel a connection attempt in progress, or drop the link if it is already up.
+/// Whatever is waiting on that link then ends with an error. Does nothing if there is neither.
+pub fn drop_link(addr: sys::ble_addr_t) {
+    let mut desc = sys::ble_gap_conn_desc::default();
+    // SAFETY: callable from any task. Both pointers are to locals that outlive the calls
+    unsafe {
+        sys::ble_gap_conn_cancel();
+        if sys::ble_gap_conn_find_by_addr(&addr, &mut desc) == 0 {
+            sys::ble_gap_terminate(desc.conn_handle, sys::ble_error_codes_BLE_ERR_REM_USER_CONN_TERM as u8);
+        }
+    }
+}
+
+/// Truly random while the radio is running
+pub fn random() -> u32 {
+    // SAFETY: only returns a value
+    unsafe { sys::esp_random() }
+}
+
+// The least spare stack each thread has ever had (bytes). Overflow means a restart, so we keep an eye on it
+pub const MAIN: usize = 0;
+pub const BLE: usize = 1;
+pub const HTTP: usize = 2;
+pub const UI: usize = 3;
+pub const APP: usize = 4;
+static STACKS: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+
+/// Records it for the current thread
+pub fn note_stack(i: usize) {
+    // SAFETY: NULL means "current task". Only returns a value
+    let left = unsafe { sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut()) };
+    STACKS[i].store(left, Ordering::Relaxed);
+}
+
+/// In the order main, BLE, pages, LEDs, app (0 if the app has no thread)
+pub fn stacks() -> [u32; 5] {
+    std::array::from_fn(|i| STACKS[i].load(Ordering::Relaxed))
+}
+
+static RENAMED: OnceLock<fn(String)> = OnceLock::new();
+
+/// Calls `f` when mDNS renamed us (the name was taken). `f` runs inside the mDNS task, so it must not call
+/// mDNS functions and must be light. Only one can be registered
+pub fn on_mdns_renamed(f: fn(String)) -> Result<(), sys::EspError> {
+    if RENAMED.set(f).is_err() {
+        return Ok(());
+    }
+    // SAFETY: renamed is a 'static function and arg is unused. mDNS has been started
+    sys::esp!(unsafe { sys::mdns_register_hostname_changed_callback(Some(renamed), std::ptr::null_mut()) })
+}
+
+unsafe extern "C" fn renamed(name: *const c_char, _arg: *mut c_void) {
+    if name.is_null() {
+        return;
+    }
+    // SAFETY: the component passes a C string valid for the duration of this call
+    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned();
+    if let Some(f) = RENAMED.get() {
+        f(name);
+    }
+}
+
+/// MAC of this device (burned in at the factory; the same as in espflash board-info)
+pub fn own_mac() -> [u8; 6] {
+    static MAC: OnceLock<[u8; 6]> = OnceLock::new();
+    *MAC.get_or_init(|| {
+        let mut mac = [0u8; 6];
+        // SAFETY: passes room for 6 bytes
+        if unsafe { sys::esp_efuse_mac_get_default(mac.as_mut_ptr()) } != sys::ESP_OK {
+            mac = [0; 6];
+        }
+        mac
+    })
+}

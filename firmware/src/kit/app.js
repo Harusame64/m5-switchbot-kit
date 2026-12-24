@@ -1,0 +1,3 @@
+/*include ui_web/gallery.js*/
+/*include kit/page.js*/
+/*include kit/rules.js*/

@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Fan</title><style>body{font:18px system-ui;margin:24px;max-width:480px}button{font:inherit;padding:10px 20px}</style>
+<h1>Fan</h1><p id="limit"></p><ul id="list"></ul><button id="off">Turn off</button> <a href="/settings">Settings</a>
+<script>
+const $ = id => document.getElementById(id)
+const load = async () => {
+  const s = await (await fetch('/api/status')).json()
+  $('limit').textContent = s.limit ? `On above ${s.limit / 10} °C` : 'Choose the meter and the plug in Settings first'
+  // Names come from people: textContent, never innerHTML
+  $('list').replaceChildren(...s.devices.filter(d => d.temp != null || d.ctl).map(d => {
+    const li = document.createElement('li')
+    li.textContent = `${d.name || d.mac}: ` + (d.temp != null ? `${d.temp} °C` : d.on ? `on, ${d.left ?? '-'} s left` : 'off')
+    return li
+  }))
+}
+// Every request that changes something needs this header
+$('off').onclick = async () => { await fetch('/api/off', { method: 'POST', headers: { 'X-SBL': '1' } }); load() }
+load(); setInterval(load, 3000)
+</script></html>

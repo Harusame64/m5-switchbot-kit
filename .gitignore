@@ -1,0 +1,9 @@
+# Build output
+target/
+.embuild/
+
+# Your own settings: MACs, addresses, tokens
+*.env
+
+# Notes and tools for our own devices, a private repository cloned in here
+/dev/

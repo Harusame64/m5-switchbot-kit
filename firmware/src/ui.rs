@@ -1,0 +1,324 @@
+//! The button and LEDs of the device. Normally dark (or the app's idle picture if it has one).
+//! - Blue digits (one at a time; the dots at both edges tell which one it is): the Wi-Fi password in setup mode
+//! - Pressing the button: shows the page's address once in green (a red dot if not connected).
+//!   If the app uses the button (App.button), a short press goes to the app and a long press (1 s) shows the address.
+//!   While the address shows, a press only ends it
+//! - A display (ATOMS3R) shows the same at the same time, as words and a QR code. See `sbl_core::screen`
+//! - A display goes off after a while without a touch (setting `screen`), as the same picture for long may burn in.
+//!   Pressing, lifting or shaking brings it back. The LEDs stay on
+//! - At night (setting `night`) the idle picture is off. Pressing the button shows it for 10 seconds
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use esp_idf_svc::hal::gpio::{AnyOutputPin, Input, PinDriver};
+use esp_idf_svc::hal::rmt::config::{MemoryAccess, TransmitConfig, TxChannelConfig};
+use esp_idf_svc::hal::rmt::encoder::{BytesEncoder, BytesEncoderConfig};
+use esp_idf_svc::hal::rmt::{PinState, Symbol, TxChannelDriver};
+use esp_idf_svc::hal::units::FromValueType;
+use log::warn;
+use sbl_core::led;
+use sbl_core::screen::{parse_rest, Scene};
+use sbl_core::shake::{Lift, Shake};
+use sbl_core::text::{in_window, parse_window};
+
+use crate::lcd::Lcd;
+use crate::motion::{Motion, LIFTS, SHAKES};
+use crate::{sys, Idle, Move};
+
+struct Shown {
+    password: Option<String>,
+    address: Option<String>,
+    repeat: bool,
+    /// The app wants the address shown once
+    asked: bool,
+}
+static SHOWN: Mutex<Shown> = Mutex::new(Shown { password: None, address: None, repeat: false, asked: false });
+
+/// What the LEDs were last sent (25 in GRB order). For checking (`led` in /api/status)
+static SENT: Mutex<Bytes> = Mutex::new(BLANK);
+
+/// The colors on the LEDs now, from the top left, "rrggbb" each
+pub fn write_sent(out: &mut String) -> std::fmt::Result {
+    use std::fmt::Write as _;
+    let sent = *SENT.lock().unwrap_or_else(PoisonError::into_inner);
+    for (i, px) in sent.chunks(3).enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write!(out, "{:02x}{:02x}{:02x}", px[1], px[0], px[2])?;
+    }
+    Ok(())
+}
+
+fn shown() -> MutexGuard<'static, Shown> {
+    SHOWN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+pub fn set_password(p: String) {
+    shown().password = Some(p);
+}
+/// Setup succeeded: stop the password and keep showing the address in green
+pub fn show_result(address: String) {
+    let mut s = shown();
+    s.password = None;
+    s.address = Some(address);
+    s.repeat = true;
+}
+/// Shows the address once, like a long press (a red dot if not connected). Shaking or pressing ends it
+pub fn show_address() {
+    shown().asked = true;
+}
+/// Some when connected, None when disconnected
+pub fn set_address(a: Option<String>) {
+    shown().address = a;
+}
+
+// Too bright means hot (the Matrix allows up to 20 with all LEDs on)
+type Rgb = [u8; 3];
+const BLUE: Rgb = [0, 0, 20];
+const GREEN: Rgb = [0, 14, 0];
+const MARK: Rgb = [4, 4, 4];
+const RED: Rgb = [16, 0, 0];
+
+const TICK_MS: u64 = 30;
+/// Drawing on a display needs more
+const STACK: usize = if cfg!(esp32s3) { 8192 } else { 4096 };
+/// How long the idle picture stays on after a press at night
+const WAKE_MS: u32 = 10_000;
+/// A picture that is black for longer than this is none (some blink for 2 s): the light of a display goes off
+const BLACK_MS: u32 = 5_000;
+/// Held longer than this is a long press (shows the address)
+const LONG_MS: u32 = 1_000;
+
+/// Upper limit of the values sent to the LEDs (the Matrix allows up to 20 with all on; brighter gets hot)
+pub const MAX_BRIGHTNESS: u8 = sbl_core::art::MAX;
+/// The idle picture. Values are capped at MAX_BRIGHTNESS
+pub use sbl_core::art::Picture;
+
+pub fn start(
+    button: PinDriver<'static, Input>,
+    led: Option<AnyOutputPin<'static>>,
+    lcd: Option<Lcd>,
+    idle: Option<Idle>,
+    on_press: Option<fn()>,
+    moved: Option<(Motion, fn(Move))>,
+) -> anyhow::Result<()> {
+    // The caller reads the setting at boot (the ui stack is too small to read NVS; a change restarts us anyway)
+    let night = crate::setting(crate::settings::NIGHT_KEY).as_deref().and_then(parse_window);
+    let rest = crate::setting(crate::settings::SCREEN_KEY).as_deref().and_then(parse_rest).flatten();
+    std::thread::Builder::new().name("ui".into()).stack_size(STACK).spawn(move || match Leds::new(led, lcd) {
+        Ok(mut leds) => run(&button, &mut leds, idle, night, rest, on_press, moved),
+        Err(e) => warn!("LEDs are unavailable: {e:#}"),
+    })?;
+    Ok(())
+}
+
+/// The text showing belongs to the setup and must stay
+fn fixed() -> bool {
+    let s = shown();
+    s.password.is_some() || s.repeat
+}
+
+fn run(
+    button: &PinDriver<'static, Input>,
+    leds: &mut Leds,
+    idle: Option<Idle>,
+    night: Option<(u16, u16)>,
+    rest: Option<u32>,
+    on_press: Option<fn()>,
+    mut moved: Option<(Motion, fn(Move))>,
+) {
+    let (mut shake, mut lift) = (Shake::new(), Lift::new());
+    let mut text_on: Option<(String, Rgb, u32)> = None;
+    let mut dot = 0u32; // how much longer to show the red dot
+    let mut was_down = button.is_low();
+    // When the press began, and whether its long press is already handled. A press held since boot (setup mode) is ignored
+    let mut down_at: Option<(u32, bool)> = None;
+    let mut tick = 0u32;
+    // When the button was last pressed or something was last shown (ms). At night the picture shows for WAKE_MS from here
+    let mut woke: Option<u32> = None;
+    let mut touched = sys::uptime_ms(); // the same, but the start counts too
+    let mut lit = None; // when the idle picture was last not all black
+    loop {
+        std::thread::sleep(Duration::from_millis(TICK_MS));
+        tick = tick.wrapping_add(1);
+        if tick.is_multiple_of(64) {
+            sys::note_stack(sys::UI);
+        }
+        let down = button.is_low();
+        let pushed = down && !was_down;
+        let released = !down && was_down;
+        was_down = down;
+        let ms = sys::uptime_ms();
+        // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
+        let mut pressed = pushed;
+        if let Some(f) = on_press {
+            pressed = false;
+            if pushed && text_on.is_some() && !fixed() {
+                text_on = None; // this press operates nothing
+            } else if pushed {
+                down_at = Some((ms, false));
+            }
+            if let Some((at, long)) = &mut down_at {
+                if down && !*long && ms.wrapping_sub(*at) >= LONG_MS {
+                    *long = true;
+                    pressed = true;
+                } else if released {
+                    if !*long {
+                        f();
+                    }
+                    down_at = None;
+                }
+            }
+        }
+        if let Some((motion, f)) = &mut moved {
+            let what = motion.read().and_then(|mg| {
+                let lifted = lift.feed(mg, ms).then_some(Move::Lifted);
+                shake.feed(mg, ms).then_some(Move::Shaken).or(lifted)
+            });
+            crate::motion::MOST[0].store(shake.most.0.into(), std::sync::atomic::Ordering::Relaxed);
+            crate::motion::MOST[1].store(shake.most.1, std::sync::atomic::Ordering::Relaxed);
+            // An address is read with the device in the hand, so lifting means nothing then
+            if let Some(what) = what.filter(|&w| text_on.is_none() || w == Move::Shaken && !fixed()) {
+                text_on = None;
+                let count = if what == Move::Shaken { &SHAKES } else { &LIFTS };
+                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                touched = ms;
+                woke = Some(ms); // what it shows must be seen at night too
+                f(what);
+            }
+        }
+        if pushed || text_on.is_some() || dot > 0 {
+            touched = ms;
+            woke = Some(ms);
+        }
+
+        // Joined: go on to the address at once, there are only seconds until the restart
+        if text_on.as_ref().is_some_and(|t| t.1 == BLUE) && shown().password.is_none() {
+            text_on = None;
+        }
+        if text_on.is_none() {
+            let mut s = shown();
+            let asked = std::mem::take(&mut s.asked);
+            if let Some(p) = &s.password {
+                text_on = Some((p.clone(), BLUE, 0));
+            } else if pressed || asked || s.repeat {
+                match &s.address {
+                    Some(a) => text_on = Some((a.clone(), GREEN, 0)),
+                    None => dot = 1500 / TICK_MS as u32,
+                }
+            }
+        }
+        if let Some((text, color, ms)) = &mut text_on {
+            *ms += TICK_MS as u32;
+            let frame = led::frame(text, *ms);
+            leds.show(frame.unwrap_or_default(), *color);
+            leds.display(&if *color == BLUE { Scene::Setup(text) } else { Scene::Address(text) });
+            if frame.is_none() {
+                text_on = None;
+            }
+        } else if dot > 0 {
+            dot -= 1;
+            let text = [0, 0, if dot > 0 { 0x04 } else { 0 }, 0, 0];
+            leds.show(led::Frame { text, ..Default::default() }, RED);
+            leds.display(&Scene::Offline);
+        } else if let Some(idle) = idle.filter(|i| tick.is_multiple_of((i.every_ms / TICK_MS as u32).max(1))) {
+            let dark = night.is_some_and(|(start, end)| {
+                let awake = woke.is_some_and(|at| ms.wrapping_sub(at) < WAKE_MS);
+                let minute = sys::local_time().map(|t| t.minute_of_day());
+                !awake && minute.is_some_and(|m| in_window(m, start, end))
+            });
+            let picture = if dark { Picture::default() } else { (idle.paint)(ms) };
+            leds.show_picture(&picture);
+            if picture != Picture::default() {
+                lit = Some(ms);
+            }
+            let resting = rest.is_some_and(|after| ms.wrapping_sub(touched) >= after);
+            leds.display(&if dark || resting || lit.is_none_or(|at| ms.wrapping_sub(at) > BLACK_MS) { Scene::Off } else { Scene::Picture(&picture) });
+        } else if idle.is_none() {
+            leds.display(&Scene::Off);
+        }
+    }
+}
+
+type Bytes = [u8; 75];
+const BLANK: Bytes = [0; 75];
+
+struct Leds {
+    /// None on a device without them. What they would show is still kept for /api/status
+    tx: Option<(TxChannelDriver<'static>, BytesEncoder)>,
+    last: Bytes,
+    lcd: Option<Lcd>,
+}
+
+impl Leds {
+    fn new(pin: Option<AnyOutputPin<'static>>, lcd: Option<Lcd>) -> anyhow::Result<Self> {
+        let Some(pin) = pin else { return Ok(Self { tx: None, last: BLANK, lcd }) };
+        let hz = 10.MHz().into();
+        let tx = TxChannelDriver::new(pin, &TxChannelConfig {
+            resolution: hz,
+            // The default of 64 holds only about 2.7 LEDs. When Wi-Fi or BLE interrupts delayed the refill, the colors after
+            // that point were garbled. Only the LEDs use this memory, so take all of it (512)
+            memory_access: MemoryAccess::Indirect { memory_block_symbols: 512 },
+            ..Default::default()
+        })?;
+        let bit = |high, low| {
+            let ns = Duration::from_nanos;
+            Symbol::new_with(hz, PinState::High, ns(high), PinState::Low, ns(low))
+        };
+        let config = BytesEncoderConfig {
+            bit0: bit(300, 900)?,
+            bit1: bit(800, 400)?,
+            msb_first: true,
+            ..Default::default()
+        };
+        let mut leds = Self { tx: Some((tx, BytesEncoder::with_config(&config)?)), last: BLANK, lcd };
+        leds.send(BLANK)?; // the previous picture may still be showing
+        Ok(leds)
+    }
+
+    fn display(&mut self, scene: &Scene) {
+        if let Some(lcd) = &mut self.lcd {
+            lcd.show(scene);
+        }
+    }
+
+    fn show(&mut self, frame: led::Frame, color: Rgb) {
+        let mut out = BLANK;
+        for (i, px) in out.chunks_mut(3).enumerate() {
+            let lit = |cols: [u8; 5]| (cols[i % 5] >> (i / 5)) & 1 == 1;
+            let [r, g, b] = match () {
+                _ if lit(frame.text) => color,
+                _ if lit(frame.marks) => MARK,
+                _ => continue,
+            };
+            px.copy_from_slice(&[g, r, b]);
+        }
+        if out != self.last {
+            if let Err(e) = self.send(out) {
+                warn!("LED: {e}");
+            }
+        }
+    }
+
+    fn show_picture(&mut self, picture: &Picture) {
+        let mut out = BLANK;
+        for (i, px) in out.chunks_mut(3).enumerate() {
+            let [r, g, b] = picture[i / 5][i % 5].map(|v| v.min(MAX_BRIGHTNESS));
+            px.copy_from_slice(&[g, r, b]);
+        }
+        if out != self.last {
+            if let Err(e) = self.send(out) {
+                warn!("LED: {e}");
+            }
+        }
+    }
+
+    fn send(&mut self, out: Bytes) -> anyhow::Result<()> {
+        if let Some((tx, encoder)) = &mut self.tx {
+            tx.send_and_wait(encoder, &out, &TransmitConfig::default())?;
+        }
+        self.last = out;
+        *SENT.lock().unwrap_or_else(PoisonError::into_inner) = out;
+        Ok(())
+    }
+}

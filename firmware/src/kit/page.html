@@ -1,0 +1,10 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SwitchBot</title><link rel="icon" href="data:,">
+<style>/*include ui_web/base.css*/</style></head><body>
+<header class="row"><div class="sp"><h1 id="host">…</h1><span class="sub" id="clock"></span></div><nav id="nav"></nav></header>
+<main><div class="alert" id="alert" role="alert" hidden></div>
+<section data-tab="home"><ul class="sens" id="sens"></ul><div class="cards" id="cards"></div></section>
+<section data-tab="rules" hidden><div class="cards" id="rules"></div></section>
+<section data-tab="log" hidden><ul class="list" id="log"></ul></section>
+<section data-tab="setup" hidden><div class="seg" id="sub" style="max-width:420px;margin-bottom:18px"></div><div id="devs"></div><div id="leds" hidden></div><div id="unit" hidden></div></section></main>
+<p class="toast" id="toast" role="status" hidden></p><dialog id="dlg" aria-labelledby="dt"></dialog>
+<script src="/base.js?v=@" onerror="setTimeout(()=>location.reload(),3000)" onload="const s=document.createElement('script');s.src='/app.js?v=@';s.onerror=this.onerror;document.body.append(s)"></script></body></html>

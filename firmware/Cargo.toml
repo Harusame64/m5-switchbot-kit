@@ -1,0 +1,59 @@
+[package]
+name = "sbl-firmware"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# The base, used by the apps on top of it
+[lib]
+name = "sbl_base"
+path = "src/lib.rs"
+harness = false
+
+# The KIT (rule page). The first app on the base
+[[bin]]
+name = "sbl-firmware"
+path = "src/kit/main.rs"
+harness = false
+
+# The heater. The second app on the base (AWS decides, this operates the plug)
+[[bin]]
+name = "sbl-heater"
+path = "src/heater/main.rs"
+harness = false
+
+[lints.rust]
+unsafe_code = "deny"   # the only exception is src/sys.rs
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(esp32)", "cfg(esp32s3)"] }   # set by esp-idf-sys, see src/board.rs
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
+[profile.dev]
+debug = true
+opt-level = "z"
+
+[dependencies]
+anyhow = "1"
+log = "0.4"
+esp-idf-svc = { version = "0.54", features = ["critical-section"] }
+esp32-nimble = "0.14"
+sbl-core = { path = "../core" }
+heater-core = { path = "../heater_core" }
+kit-core = { path = "../kit_core" }
+
+[target.xtensa-esp32s3-espidf.dependencies]
+sbl-screen = { path = "../screen" }
+
+[build-dependencies]
+embuild = "0.33"
+flate2 = "1"
+
+# Component that makes http://switchbot.local/ work
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/mdns", version = "1" }
+
+[workspace]

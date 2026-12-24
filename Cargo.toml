@@ -1,0 +1,5 @@
+# Workspace for the parts tested on a PC. firmware is separate because it needs the ESP32 toolchain
+[workspace]
+resolver = "2"
+members = ["core", "heater_core", "kit_core", "screen"]
+exclude = ["firmware"]
