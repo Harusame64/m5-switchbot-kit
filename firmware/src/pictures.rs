@@ -183,7 +183,7 @@ fn asked(req: &Request<&mut EspHttpConnection>) -> Option<(bool, Option<usize>, 
     Some((on, i, of("id=").map_or(Some(0), |id| id.parse().ok())?, of("fix=") != Some("0")))
 }
 
-/// `?on=1`, and the dots as the body: one more at the end. With `&i=0` in place of that one, or at the end if `i` is the number of
+/// One at a time: the web server has one task for all requests. `?on=1`, and the dots as the body: one more at the end. With `&i=0` in place of that one, or at the end if `i` is the number of
 /// those that are there. With `&fix=0` its colors were not adjusted for this display
 pub fn take(store: &Store, req: &mut Request<&mut EspHttpConnection>) -> Result<(), &'static str> {
     let (on, i, id, fixed) = asked(req).ok_or(BAD)?;

@@ -51,7 +51,8 @@ curl -H 'X-SBL: 1' -d 'look=mine' http://switchbot.local/api/art
 green and 5 of blue.
 
 - `on=1` is for while the plug is ON, `on=0` for OFF.
-- `i` counts from 0 and replaces that picture. Without `i`, the picture is added at the end.
+- `i` counts from 0 and replaces that picture. Without `i`, the picture is added at the end. If all 32 places are taken and
+  replacing one fails, that one is gone: look at the numbers in `/api/status` before you try again.
 - `fix=0` says that you did not adjust the colors for this display. The web page then shows them as they are.
 - `pics=on:2,0`, sent to `/api/art`, keeps only the third and the first for ON, in this order. `pics=on:` removes all of them.
 
