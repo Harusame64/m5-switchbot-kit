@@ -449,6 +449,8 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     let nvs = EspDefaultNvsPartition::take()?;
     let store = Store::open(nvs.clone())?;
     settings::init(app, &store, &nvs);
+    // The page that installs the kit reads this (web/install.js), to show which device it is about to write to
+    info!("this is {}.local on {}", setting(settings::HOST_KEY).as_deref().unwrap_or(settings::DEFAULT_HOST), board::NAME);
     (app.init)(&store);
     choose::load(app, &store);
     control::start(store, app)?;

@@ -31,8 +31,8 @@ one() { # name, chip, where its bootloader begins
     head -c $((0x9000)) "$full" | tail -c +$(($3 + 1)) > "$page/$1-start.bin"
     tail -c +$((0xE000 + 1)) "$full" > "$page/$1-program.bin"
     [ -z "$(head -c $((0x2000)) "$page/$1-program.bin" | tr -d '\377' | head -c 1 | od -An -tx1)" ] || { echo "$full: otadata is not empty"; exit 1; }
-    # new_install_prompt_erase: ask before erasing, with an empty box. Without it, everything would be erased each time.
-    # new_install_improv_wait_time: the kit does not speak Improv, so do not wait for it
+    # The kit does not speak Improv, so do not wait for it. install.js decides about erasing; the prompt is for the case that the
+    # window of ESP Web Tools itself is used: without it, everything would be erased each time
     cat > "$page/$1.json" << END
 {
   "name": "m5-switchbot-kit",
@@ -55,7 +55,9 @@ one atom-matrix ESP32 0x1000
 one atoms3r ESP32-S3 0x0
 one esp32-devkit ESP32 0x1000
 cp web/install.html "$page/index.html"
-cp web/atoms3r.png "$page/"
+cp web/install.js web/atoms3r.png "$page/"
+# What install.js begins with
+for f in $(sed -n "s|^import .\./\(esp-web-tools/[^']*\).*|\1|p" web/install.js); do [ -f "$page/$f" ] || { echo "no $f"; exit 1; }; done
 cp LICENSE THIRD-PARTY-LICENSES.txt "$page/"
 cd "$page"
 sha ./*.bin > SHA256SUMS

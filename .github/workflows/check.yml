@@ -35,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/check-pages.mjs
+      - run: node --check --input-type=module < web/install.js
       - run: shellcheck --severity=error build.sh tools/*.sh
       - run: pipx run ruff==0.17.8 check --line-length 128 tools screen/art
 

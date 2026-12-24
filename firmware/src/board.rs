@@ -30,6 +30,9 @@ pub struct Board {
     pub modem: Modem<'static>,
 }
 
+/// As in the names of the files to install
+pub const NAME: &str = if cfg!(esp32s3) { "atoms3r" } else if cfg!(devkit) { "esp32-devkit" } else { "atom-matrix" };
+
 impl Board {
     /// `sensor`: the app wants to know about movements. The bus is opened only if somebody uses it; without it we go on
     pub fn take(sensor: bool) -> anyhow::Result<Self> {
