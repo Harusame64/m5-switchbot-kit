@@ -76,12 +76,6 @@ pub fn button() {
     }
 }
 
-/// Whether the button operates the main plug now, picked or not
-pub fn shows_main() -> bool {
-    let i = picked().map_or(0, |p| p.i);
-    i == 0 && all().next().is_none_or(|c| !c.bot)
-}
-
 /// The same as [`card`], for the LEDs
 pub fn picture() -> Option<Picture> {
     card().map(|c| art::card(c.bot, c.look, c.i.into(), c.of.into(), c.age))

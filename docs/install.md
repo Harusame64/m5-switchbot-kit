@@ -25,14 +25,17 @@ The file for the first time replaces everything on the device, its settings too.
 5. With the button to the right of it, choose the file you downloaded. Then press the **Program** button below. Leave everything else as it is.
 6. When it is done, unplug the device and plug it in again.
 
-Then go on with [the Wi-Fi](../README.md#start).
+After the first time, go on with [the Wi-Fi](../README.md#start). After an update you are done.
+
+A board without LEDs or a display cannot show you the password of its Wi-Fi. Under **Console** in esptool-js, press **Start**, and
+then the reset button of the board (EN or RST). The password is in the line that says `password`.
 
 ## If it does not work
 
 - **The device is not in the list:** try another cable. Many only charge.
 - **ATOMS3R does not connect:** hold its reset button for about 2 seconds, until the green light comes on. Then try again.
 - **It stops while writing:** choose Baudrate 115200 before you press Connect.
-- **Nothing happens after writing:** check the address. With a wrong one the device does not start. Write the file for the first time again, to `0x0`.
+- **Nothing happens after writing:** check the address. With a wrong one the device does not start. Write the file for the first time again, to `0x0`. This erases the settings.
 
 ## With the command line (not needed normally)
 

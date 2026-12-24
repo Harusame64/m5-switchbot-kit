@@ -17,7 +17,7 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
   limit. When a person switches a plug by hand, that has priority.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the network.
 - **Small pictures** show what is going on, on the LEDs (ATOM Matrix) or the color display (ATOMS3R). The display has scenes
-  that follow the season: a room, one that looks like an old video game, a fish tank, the window of a train, and a small character.
+  that follow the season: a room, one that looks like an old video game, a fish tank, the window of a train, rabbits on a hill, and a small character.
 
   ![Three ATOMS3R with the room, the game and the character](docs/images/atoms3r.png)
 

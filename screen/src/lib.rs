@@ -231,7 +231,7 @@ impl Write for Line {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sbl_core::screen::{Card, Feast, Look, Season, View};
+    use sbl_core::screen::{Card, Feast, Look, Pet, Season, View};
 
     /// The whole display, 8 bits a color. Saved as a picture to look at if SBL_SHOTS names a folder
     fn shot(name: &str, scene: Scene) -> Vec<[u8; 3]> {
@@ -318,13 +318,13 @@ mod tests {
         let all = [(215, 18 * 60, true), (150, 9 * 60, false), (300, 13 * 60, true), (200, 23 * 60, false)];
         for look in Look::ALL {
             for (i, (deci_c, minute, on)) in all.into_iter().enumerate() {
-                let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(deci_c), minute: Some(minute), season: Season::Winter, feast: None };
+                let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(deci_c), minute: Some(minute), season: Season::Winter, feast: None, pet: Pet::Cat };
                 let a = shot(&format!("{}-{i}", look.name()), Scene::View(v));
                 let b = shot("other", Scene::View(View { on: !on, ..v }));
                 let changed = a.iter().zip(&b).filter(|(a, b)| a != b).count();
                 assert!(changed > 500, "{look:?} {i}: {changed}");
             }
-            let v = View { look, ms: 0, on: false, since: 0, far: 0, deci_c: None, minute: None, season: Season::Spring, feast: None };
+            let v = View { look, ms: 0, on: false, since: 0, far: 0, deci_c: None, minute: None, season: Season::Spring, feast: None, pet: Pet::Cat };
             shot(&format!("{}-none", look.name()), Scene::View(v));
             for i in 0..300u32 {
                 let v = View {
@@ -337,6 +337,7 @@ mod tests {
                     minute: Some((i * 5 % 1440) as u16),
                     season: Season::ALL[i as usize % 4],
                     feast: [None, Some(Feast::Christmas), Some(Feast::NewYear)][i as usize % 3],
+                    pet: Pet::ALL[i as usize % 5],
                 };
                 shot("other", Scene::View(v));
             }
@@ -351,7 +352,7 @@ mod tests {
             let mut seen: Vec<(usize, Vec<[u8; 3]>)> = Vec::new();
             for (i, (season, feast)) in kinds.clone().enumerate().filter(|(i, _)| look != Look::Anime || *i < 4) {
                 for (j, (minute, on)) in [(11 * 60, true), (11 * 60, false), (22 * 60, true)].into_iter().enumerate() {
-                    let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(224), minute: Some(minute), season, feast };
+                    let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(224), minute: Some(minute), season, feast, pet: Pet::Cat };
                     let a = shot(&format!("{}-{i}-{j}", look.name()), Scene::View(v));
                     // With the stove on, the character looks the same by day and by night
                     for (_, b) in seen.iter().filter(|(k, _)| look != Look::Anime || *k != i) {
@@ -359,6 +360,24 @@ mod tests {
                         assert!(changed > 60, "{look:?} {season:?} {feast:?} {j}: {changed}");
                     }
                     seen.push((i, a));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_pet_looks_different() {
+        for look in [Look::Room, Look::Game, Look::Train] {
+            let mut seen: Vec<Vec<[u8; 3]>> = Vec::new();
+            for (i, pet) in Pet::ALL.into_iter().enumerate() {
+                for (j, minute) in [11 * 60, 22 * 60].into_iter().enumerate() {
+                    let v = View { look, ms: 21_300, on: true, since: 10_000, far: 700, deci_c: Some(224), minute: Some(minute), season: Season::ALL[(i + 3) % 4], feast: None, pet };
+                    let a = shot(&format!("pet-{}-{i}-{j}", look.name()), Scene::View(v));
+                    let same = shot("other", Scene::View(View { pet: Pet::Cat, ..v }));
+                    let changed = a.iter().zip(&same).filter(|(a, b)| a != b).count();
+                    assert!(pet == Pet::Cat || changed > 100, "{look:?} {pet:?}: {changed}");
+                    assert!(seen.iter().all(|b| *b != a));
+                    seen.push(a);
                 }
             }
         }

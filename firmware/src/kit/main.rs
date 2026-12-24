@@ -48,10 +48,9 @@ fn picture(ms: u32) -> sbl_base::Picture {
 
 /// On a display. The views show the main plug by themselves. A plug that was picked by shaking, or a Bot, gets a card
 fn view(ms: u32) -> Option<Scene<'static>> {
-    if art::has_view() && target::shows_main() {
-        art::view(ms, condition::now).map(Scene::View)
-    } else {
-        target::card().map(Scene::Card)
+    match target::card() {
+        Some(card) if !art::has_view() || card.bot || card.i > 0 => Some(Scene::Card(card)),
+        _ => art::view(ms, condition::now).map(Scene::View),
     }
 }
 

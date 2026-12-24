@@ -22,7 +22,27 @@ def colors(image):
     pal = np.zeros(768, np.uint8)
     got = np.array(q.getpalette(), np.uint8)[:768]
     pal[: len(got)] = got
-    return pal.tobytes(), np.asarray(q, np.uint8)
+    return pal, np.asarray(q, np.uint8)
+
+
+def grey(pal):
+    c = pal.reshape(256, 3).astype(int)
+    return c, (c @ [77, 150, 29] >> 8)[:, None]
+
+
+def strong(pal):
+    """The display shows light colors almost white, and all a little blue. So the light ones are sent darker, which leaves
+    room for their color, and with less blue. On a PC this looks too orange"""
+    c, g = grey(pal)
+    color = np.clip(g + np.trunc((c - g) * 125 / 100).astype(int), 0, 255)
+    darker = (color * color // 255 * 80 + color * 20) // 100
+    return (darker * [100, 86, 74] // 100).astype(np.uint8)
+
+
+def cool(pal):
+    """Without the light of the stove. Only a little: the display itself is bluish, and more left no color in the face"""
+    c, g = grey(pal)
+    return ((c * 90 + g * [60, 76, 100] // 100 * 10) // 100).astype(np.uint8)
 
 
 def picture(name):
@@ -38,9 +58,10 @@ for season in ("spring", "summer", "autumn", "winter"):
     for i, f in enumerate(faces):
         sheet.paste(f, (i * w, 128))
     pal, dots = colors(sheet)
-    out += pal + dots[:128].tobytes() + b"".join(dots[128:, i * w : (i + 1) * w].tobytes() for i in range(2))
+    lit = strong(pal)
+    out += lit.tobytes() + cool(lit).tobytes() + dots[:128].tobytes() + b"".join(dots[128:, i * w : (i + 1) * w].tobytes() for i in range(2))
     pal, dots = colors(picture(f"{season}-sleep"))
-    out += pal + dots.tobytes()
+    out += strong(pal).tobytes() + dots.tobytes()
 (here / "../src/anime.bin").write_bytes(out)
 if len(sys.argv) < 2:
     sys.exit()

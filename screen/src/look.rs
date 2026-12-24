@@ -1,9 +1,10 @@
-//! The pictures made for the display: a room in dots, a running game, a fish tank, a train, and a character by the light of a
+//! The pictures made for the display: a room in dots, a running game, a fish tank, a train, rabbits, and a character by the light of a
 //! stove. All but the character are drawn anew each time from a few shapes. Numbers are dots of the display unless noted
-use sbl_core::screen::{Feast, Look, Season, View};
+use sbl_core::screen::{Feast, Look, Pet, Season, View};
 
 use crate::Band;
 
+mod rabbit;
 mod tank;
 mod train;
 
@@ -60,6 +61,7 @@ struct Now {
     night: bool,
     /// How lit by the plug: 0 OFF to 1 ON, on the way for a moment after it was turned
     lit: f32,
+    pet: Pet,
 }
 
 pub(crate) fn draw(to: &mut Band, v: &View) {
@@ -70,16 +72,18 @@ pub(crate) fn draw(to: &mut Band, v: &View) {
         hour,
         night: !(6.0..19.0).contains(&hour),
         lit: if v.on { k } else { 1.0 - k },
+        pet: v.pet,
     };
     match v.look {
         Look::Game => game(to, &n, v.far as i32, v.season, v.feast),
-        Look::Anime => crate::anime::draw(to, n.t, n.hour, n.lit, v.deci_c.is_some_and(|d| d < 180), v.on, v.season),
+        Look::Anime => crate::anime::draw(to, v, n.t, n.hour, n.lit),
         Look::Tank => tank::draw(to, &n, v.season, v.feast),
         Look::Train => train::draw(to, &n, v.far as i32, v.season, v.feast),
+        Look::Rabbits => rabbit::hill(to, &n, v.season, v.feast),
         Look::Room => room(to, &n, v.season, v.feast),
     }
     match v.look {
-        Look::Game | Look::Tank | Look::Train => {
+        Look::Game | Look::Tank | Look::Train | Look::Rabbits => {
             number(to, v.deci_c, 11, 13, hex(0x0C101E));
             number(to, v.deci_c, 10, 12, [255; 3]);
         }
@@ -520,7 +524,7 @@ fn tree(to: &mut Band, t: f32, lit: f32) {
     }
     for (i, (x, y)) in [(62, 66), (66, 70), (58, 76), (64, 78), (68, 82), (56, 88), (62, 90), (70, 92), (54, 96), (66, 97)].into_iter().enumerate() {
         let c = hex([0xFFD24A, 0xFF5A5A, 0x6CC8FF][i % 3]);
-        let glows = (floor(t * 1.5) as usize + i) % 3 != 0;
+        let glows = !(floor(t * 1.5) as usize + i).is_multiple_of(3);
         to.rect(x, y, 2, 2, mix(c, [0; 3], if glows { 0.0 } else { 0.5 }));
         if glows {
             to.tint(x - 2, y, 6, 2, c, 0.35 * lit);
@@ -561,7 +565,11 @@ fn mochi(to: &mut Band) {
     }
 }
 
+/// The cat, or the rabbit chosen instead
 fn cat(to: &mut Band, n: &Now, scarf: bool, hat: bool) {
+    if n.pet != Pet::Cat {
+        return rabbit::sit(to, n, n.pet, scarf, hat);
+    }
     let &Now { t, night, lit, .. } = n;
     let pick = |a, b| hex(if night { a } else { b });
     let shut = night || blinks(t);
@@ -771,6 +779,9 @@ fn game(to: &mut Band, n: &Now, far: i32, season: Season, feast: Option<Feast>) 
         let q = i as f32;
         let wave = floor(sin(t * (4.0 + if lit > 0.5 { 5.0 } else { 0.0 }) - q * 0.8) * 1.4 * q / 4.0) * 2;
         to.rect(26 - i * 2, y + 15 + wave - if air { i / 3 * 2 } else { 0 }, 2, if i > 5 { 2 } else { 4 }, scarf);
+    }
+    if n.pet != Pet::Cat {
+        rabbit::ears(to, n.pet, y, t, air);
     }
     half(to, &HERO, 26, y, |c| match c {
         b'k' => Some(near),

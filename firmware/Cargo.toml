@@ -32,6 +32,10 @@ opt-level = "s"
 lto = "fat"
 codegen-units = 1
 
+# Works out every dot of the display many times a second
+[profile.release.package.sbl-screen]
+opt-level = 3
+
 [profile.dev]
 debug = true
 opt-level = "z"

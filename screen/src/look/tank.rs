@@ -236,7 +236,7 @@ fn fir(to: &mut Band, t: f32, lit: f32, c: impl Fn(u32) -> Rgb) {
         to.rect(56 - w / 2, 78 + i * 2, w / 2, 2, c(0x2F8A60));
     }
     for (i, (x, y)) in [(54, 84), (60, 88), (50, 92), (58, 98), (48, 104), (64, 106), (56, 108)].into_iter().enumerate() {
-        let glows = (floor(t * 1.5) as usize + i) % 3 != 0;
+        let glows = !(floor(t * 1.5) as usize + i).is_multiple_of(3);
         let v = hex([0xFFD24A, 0xFF5A5A, 0x6CC8FF][i % 3]);
         to.rect(x, y, 2, 2, mix(v, [0; 3], if glows { 0.0 } else { 0.5 }));
         to.tint(x - 2, y - 2, 6, 6, v, if glows { 0.2 + 0.2 * lit } else { 0.0 });

@@ -41,12 +41,14 @@ pub enum Look {
     Room = 0,
     Game = 1,
     Anime = 2,
-    Tank = 3,
-    Train = 4,
+    // 3 to 6 were the seasons of the room once, and may still be stored
+    Tank = 7,
+    Train = 8,
+    Rabbits = 9,
 }
 
 impl Look {
-    pub const ALL: [Look; 5] = [Look::Room, Look::Game, Look::Anime, Look::Tank, Look::Train];
+    pub const ALL: [Look; 6] = [Look::Room, Look::Game, Look::Anime, Look::Tank, Look::Train, Look::Rabbits];
     pub fn name(self) -> &'static str {
         match self {
             Look::Room => "room",
@@ -54,6 +56,7 @@ impl Look {
             Look::Anime => "anime",
             Look::Tank => "tank",
             Look::Train => "train",
+            Look::Rabbits => "rabbits",
         }
     }
     pub fn from_name(s: &str) -> Option<Self> {
@@ -102,6 +105,37 @@ impl Season {
     }
 }
 
+/// Who is in the room, in the train and in the game
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Pet {
+    Cat = 0,
+    White = 1,
+    Brown = 2,
+    Lop = 3,
+    Panda = 4,
+}
+
+impl Pet {
+    pub const ALL: [Pet; 5] = [Pet::Cat, Pet::White, Pet::Brown, Pet::Lop, Pet::Panda];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Pet::Cat => "cat",
+            Pet::White => "white",
+            Pet::Brown => "brown",
+            Pet::Lop => "lop",
+            Pet::Panda => "panda",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|x| x.name() == s)
+    }
+    pub fn from_code(c: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|x| *x as u8 == c)
+    }
+}
+
 /// Days with something more in the picture
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Feast {
@@ -138,6 +172,7 @@ pub struct View {
     pub season: Season,
     /// Only in winter
     pub feast: Option<Feast>,
+    pub pet: Pet,
 }
 
 pub const SETTLED_MS: u32 = 1_000;
@@ -166,7 +201,7 @@ impl Stage {
 
     /// `season`: always this one. None: by the date
     #[allow(clippy::too_many_arguments)]
-    pub fn view(&mut self, look: Look, season: Option<Season>, ms: u32, on: bool, deci_c: Option<i16>, minute: Option<u16>, date: Option<(u8, u8)>) -> View {
+    pub fn view(&mut self, look: Look, pet: Pet, season: Option<Season>, ms: u32, on: bool, deci_c: Option<i16>, minute: Option<u16>, date: Option<(u8, u8)>) -> View {
         let gap = ms.wrapping_sub(self.last);
         if self.on.is_some_and(|was| was != on) {
             // While it was not shown (at night) is not just now
@@ -191,15 +226,16 @@ impl Stage {
         let every = match look {
             _ if since < SETTLED_MS => 1,
             Look::Game => 1,
+            Look::Rabbits if on => 33,
             Look::Train if on => 1,
-            Look::Room | Look::Tank | Look::Train => 66,
-            Look::Anime => 83,
+            Look::Room | Look::Tank | Look::Train | Look::Rabbits => 66,
+            Look::Anime => 1,
         };
         let ms = ms % 14_400_000 / every * every;
         let season = season.unwrap_or(Season::of(date));
         let feast = Feast::of(date).filter(|_| season == Season::Winter);
         // Starts anew after 3 hours or more: what is far away is drawn with less exact numbers
-        View { look, ms, on, since, far: if matches!(look, Look::Game | Look::Train) { (self.far / 1000 % 1_000_000) as u32 } else { 0 }, deci_c, minute, season, feast }
+        View { look, ms, on, since, far: if matches!(look, Look::Game | Look::Train) { (self.far / 1000 % 1_000_000) as u32 } else { 0 }, deci_c, minute, season, feast, pet }
     }
 }
 
@@ -217,7 +253,7 @@ pub fn parse_rest(s: &str) -> Option<Option<u32>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_rest, Feast, Look, Season, Stage, SETTLED_MS};
+    use super::{parse_rest, Feast, Look, Pet, Season, Stage, SETTLED_MS};
 
     #[test]
     fn minutes_until_the_display_rests() {
@@ -237,7 +273,10 @@ mod tests {
             assert_eq!(Look::from_code(l as u8), Some(l));
         }
         assert_eq!(Look::from_name(""), None);
-        assert_eq!(Look::from_code(5), None);
+        assert_eq!([3, 4, 5, 6, 10].map(Look::from_code), [None; 5]);
+        for p in Pet::ALL {
+            assert_eq!((Pet::from_name(p.name()), Pet::from_code(p as u8)), (Some(p), Some(p)));
+        }
         for s in Season::ALL {
             assert_eq!(Season::from_name(s.name()), Some(s));
             assert_eq!(Season::from_code(s as u8), Some(s));
@@ -248,7 +287,7 @@ mod tests {
     #[test]
     fn what_changes_from_one_view_to_the_next() {
         let mut s = Stage::new();
-        let mut at = |ms, on| s.view(Look::Game, None, ms, on, Some(215), None, None);
+        let mut at = |ms, on| s.view(Look::Game, Pet::Cat, None, ms, on, Some(215), None, None);
         // On from the start: nothing has just happened
         assert_eq!(at(5_000, true).since, SETTLED_MS);
         let far = at(5_100, true).far;
@@ -262,10 +301,10 @@ mod tests {
         assert_eq!(at(15_350, false).since, 0);
         // The quiet ones stay the same for a moment
         let mut s = Stage::new();
-        let quiet: Vec<_> = (0..100).map(|i| s.view(Look::Room, None, i * 10, true, None, None, None)).collect();
+        let quiet: Vec<_> = (0..100).map(|i| s.view(Look::Room, Pet::Cat, None, i * 10, true, None, None, None)).collect();
         assert_eq!(quiet.iter().zip(&quiet[1..]).filter(|(a, b)| a != b).count(), 15);
         let mut s = Stage::new();
-        let mut at = |ms, on| s.view(Look::Game, None, ms, on, Some(215), None, None);
+        let mut at = |ms, on| s.view(Look::Game, Pet::Cat, None, ms, on, Some(215), None, None);
         at(15_300, false);
         // Not drawn for a long time: no leap, and it stays settled even when the clock comes round
         let far = at(15_400, false).far;
@@ -276,7 +315,7 @@ mod tests {
     #[test]
     fn the_train_goes_only_while_on() {
         let mut s = Stage::new();
-        let mut at = |ms, on| s.view(Look::Train, None, ms, on, None, None, None).far;
+        let mut at = |ms, on| s.view(Look::Train, Pet::Cat, None, ms, on, None, None, None).far;
         let far = at(5_000, false);
         assert_eq!(at(5_100, false), far);
         for i in 0..11 {
@@ -292,12 +331,12 @@ mod tests {
 
     #[test]
     fn by_the_date_or_always_the_same() {
-        let of = |season, month: Option<u8>| Stage::new().view(Look::Room, season, 0, true, None, None, month.map(|m| (m, 1))).season;
+        let of = |season, month: Option<u8>| Stage::new().view(Look::Room, Pet::Cat, season, 0, true, None, None, month.map(|m| (m, 1))).season;
         for (month, season) in [(3, Season::Spring), (5, Season::Spring), (6, Season::Summer), (9, Season::Autumn), (11, Season::Autumn), (12, Season::Winter), (2, Season::Winter)] {
             assert_eq!(of(None, Some(month)), season);
             assert_eq!(of(Some(Season::Summer), Some(month)), Season::Summer);
         }
-        let feast = |season, date| Stage::new().view(Look::Room, season, 0, true, None, None, date).feast;
+        let feast = |season, date| Stage::new().view(Look::Room, Pet::Cat, season, 0, true, None, None, date).feast;
         let (x, y) = (Some(Feast::Christmas), Some(Feast::NewYear));
         let days = [(12, 23), (12, 24), (12, 25), (12, 26), (11, 24), (12, 31), (1, 1), (1, 7), (1, 8), (2, 1)];
         assert_eq!(days.map(|d| feast(None, Some(d))), [None, x, x, None, None, None, y, y, None, None]);
