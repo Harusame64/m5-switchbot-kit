@@ -29,8 +29,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         board: ["", s3r, devkit]
+        include: # one is enough to see that it builds on a Mac
+          - os: macos-latest
+            board: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
