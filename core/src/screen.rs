@@ -1,7 +1,7 @@
 //! What a display (on devices which have one) shows. How it is drawn is in the crate `sbl-screen`
 
 /// The name of the device's own Wi-Fi in setup mode
-pub const SETUP_SSID: &str = "switchbot-local";
+pub const SETUP_SSID: &str = "m5-switchbot-kit";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scene<'a> {

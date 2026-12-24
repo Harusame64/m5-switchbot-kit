@@ -1,4 +1,4 @@
-# switchbot-local
+# m5-switchbot-kit
 
 **English** ｜ [日本語](README.ja.md)
 
@@ -47,7 +47,7 @@ The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for n
 ## Start
 
 1. [Build and flash](docs/customizing.md#build-and-flash) the firmware.
-2. The device opens a Wi-Fi network called `switchbot-local` and shows its password on the LEDs or the display. Join it with your
+2. The device opens a Wi-Fi network called `m5-switchbot-kit` and shows its password on the LEDs or the display. Join it with your
    phone and enter your home Wi-Fi.
 3. Go back to your home Wi-Fi with your phone. Open <http://switchbot.local/>, add your plug, and create an automation. Try it with a lamp first.
 

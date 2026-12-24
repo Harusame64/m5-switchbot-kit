@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")/../firmware"
 dist=../dist
 mkdir -p $dist
-rm -f $dist/switchbot-local-*.bin $dist/SHA256SUMS
+rm -f $dist/m5-switchbot-kit-*.bin $dist/SHA256SUMS
 # They come to dist only after the check
 out=$dist/unchecked
 rm -rf $out
@@ -20,14 +20,14 @@ one() { # name, chip, flash size, ELF
         [ "$file" != build.rs ] || continue # build.sh touches it each time
         if [ "$file" -nt "target/$4" ]; then echo "$4 is older than $file: build it again"; exit 1; fi
     done < <(git ls-files -- . ../core ../kit_core ../heater_core ../screen ../build.sh ../release.env)
-    espflash save-image --merge --skip-padding --chip "$2" --flash-size "$3" --partition-table partitions.csv "target/$4" "$out/switchbot-local-$1.bin" > /dev/null
+    espflash save-image --merge --skip-padding --chip "$2" --flash-size "$3" --partition-table partitions.csv "target/$4" "$out/m5-switchbot-kit-$1.bin" > /dev/null
 }
 one atom-matrix esp32 4mb sbl-firmware-release.elf
 one atoms3r esp32s3 8mb sbl-firmware-s3r-release.elf
 one esp32-devkit esp32 4mb sbl-firmware-devkit-release.elf
 bad=0
 check() { # what, pattern (fixed text)
-    if grep -aqF -- "$2" $out/switchbot-local-*.bin; then echo "PRIVATE: $1"; bad=1; fi
+    if grep -aqF -- "$2" $out/m5-switchbot-kit-*.bin; then echo "PRIVATE: $1"; bad=1; fi
 }
 check "a home folder" /home/
 check "a home folder" /Users/
@@ -50,5 +50,5 @@ cp ../LICENSE ../THIRD-PARTY-LICENSES.txt $dist/
 rmdir $out
 trap - EXIT
 cd $dist
-{ sha256sum switchbot-local-*.bin 2> /dev/null || shasum -a 256 switchbot-local-*.bin; } > SHA256SUMS
+{ sha256sum m5-switchbot-kit-*.bin 2> /dev/null || shasum -a 256 m5-switchbot-kit-*.bin; } > SHA256SUMS
 ls -l

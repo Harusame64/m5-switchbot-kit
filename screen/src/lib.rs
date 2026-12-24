@@ -261,7 +261,7 @@ mod tests {
     fn a_phone_can_read_the_codes() {
         for password in ["12345678", "00000000", "32181383"] {
             let s = shot("setup", Scene::Setup(password));
-            assert_eq!(read(&s), format!("WIFI:T:WPA;S:switchbot-local;P:{password};;"));
+            assert_eq!(read(&s), format!("WIFI:T:WPA;S:m5-switchbot-kit;P:{password};;"));
         }
         // The longest and the shortest address
         for ip in ["192.168.100.200", "10.0.0.2"] {

@@ -63,7 +63,7 @@ espflash flash --partition-table partitions.csv target/sbl-firmware-devkit.elf #
 
 Flashing keeps your settings, names and automations.
 
-**4. Connect it to your Wi-Fi.** A new device opens its own Wi-Fi network, `switchbot-local`. It shows the password on its LEDs
+**4. Connect it to your Wi-Fi.** A new device opens its own Wi-Fi network, `m5-switchbot-kit`. It shows the password on its LEDs
 or display. Join this network with your phone and enter your home Wi-Fi. Then open <http://switchbot.local/>.
 
 ### Boards without LEDs
@@ -72,7 +72,7 @@ A board built with `SBL_BOARD=devkit` cannot show the password of its Wi-Fi netw
 `espflash monitor` and restart the board (button EN or RST). Look for this line:
 
 ```
-setup mode: join Wi-Fi 'switchbot-local' with password ... and open http://.../
+setup mode: join Wi-Fi 'm5-switchbot-kit' with password ... and open http://.../
 ```
 
 To enter another Wi-Fi later, restart the board and then, within 4 seconds, hold the BOOT button for a second. Do not hold it
@@ -93,7 +93,7 @@ This makes one file per device in `dist/`. It stops if it finds a folder name of
 Flash such a file to address 0. **This erases the settings of the device:**
 
 ```sh
-espflash write-bin 0x0 switchbot-local-atom-matrix.bin
+espflash write-bin 0x0 m5-switchbot-kit-atom-matrix.bin
 ```
 
 If you change the dependencies, make `THIRD-PARTY-LICENSES.txt` again with `tools/licenses.sh`.

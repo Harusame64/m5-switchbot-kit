@@ -26,7 +26,7 @@ part() { # title, file
     echo
 }
 all() {
-    echo "switchbot-local contains the following software of others. Its own license is in LICENSE."
+    echo "m5-switchbot-kit contains the following software of others. Its own license is in LICENSE."
     echo
     echo "The runtime libraries of the compiler GCC: GPL 3 with the GCC Runtime Library Exception, which permits this use."
     echo

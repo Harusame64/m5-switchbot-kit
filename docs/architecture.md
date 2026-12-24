@@ -1,6 +1,6 @@
 # Architecture
 
-switchbot-local is firmware for one small device: an M5Stack ATOM Matrix or ATOMS3R (ESP32 with Bluetooth and Wi-Fi).
+m5-switchbot-kit is firmware for one small device: an M5Stack ATOM Matrix or ATOMS3R (ESP32 with Bluetooth and Wi-Fi).
 It does three things at home, without a cloud and without a PC:
 
 - It **reads** SwitchBot thermometers and door/motion sensors over Bluetooth Low Energy (BLE).
