@@ -17,6 +17,7 @@ img{max-width:100%;height:auto}figure{margin:40px 0}figcaption{color:var(--sub);
 button,.go{min-height:52px;padding:0 26px;border:0;border-radius:4px;background:var(--led);color:#111;font:inherit;font-weight:700;cursor:pointer}
 .go{display:inline-flex;align-items:center;text-decoration:none}.go:hover,button:hover:enabled{background:#ff925f}button:disabled{background:none;color:var(--sub);box-shadow:inset 0 0 0 1.5px currentColor;cursor:default}
 :focus-visible{outline:3px solid light-dark(#1b6ef3,#8ab8ff);outline-offset:3px}.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--bg);padding:10px 14px;z-index:1}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px}.acts a{min-height:44px;display:inline-flex;align-items:center}
 .can>div{display:flex;gap:24px;align-items:center;margin-bottom:28px}.can img{flex:none;image-rendering:pixelated}.can p{margin:0;max-width:34em}
 .note{border-left:8px solid var(--led);padding-left:20px;margin:48px 0}.note :last-child{margin-bottom:0}
 .dev{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-bottom:22px}.dev div{flex:1 1 140px}.dev p{margin:0;color:var(--sub)}.dev img{flex:none;width:112px}
