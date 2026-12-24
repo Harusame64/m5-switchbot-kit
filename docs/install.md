@@ -6,7 +6,8 @@ You need Chrome or Edge on a computer, and a USB cable that carries data. There 
 
 ## 1. Download one file
 
-Open the [latest release](https://github.com/Harusame64/m5-switchbot-kit/releases/latest). Under **Assets**, download the file for your device:
+Open the [latest release](https://github.com/Harusame64/m5-switchbot-kit/releases/latest). Under **Assets**, press the name of the file for your device to
+download it. If you see no files there, press **Assets** to open the list.
 
 | Device | First time | Update, keeps your settings |
 |---|---|---|
@@ -19,12 +20,31 @@ everything, for example before you give the device away, press **Erase Flash** i
 
 ## 2. Write it
 
-1. Connect the device to the computer with the cable.
+Press only the places with a number in the pictures, in this order. **Leave all other buttons and settings alone.**
+
+1. Connect the device to the computer with the cable. If a Mac asks whether the accessory may connect, allow it.
 2. Open [esptool-js](https://espressif.github.io/esptool-js/), a tool by Espressif, the maker of the chip.
-3. Press **Connect** and pick the device from the list that comes up. It has the name of a USB device.
-4. **Change Flash Address: `0x0` for the first time, `0x10000` for an update.** At first it says `0x1000`, which is wrong for these files.
-5. With the button to the right of it, choose the file you downloaded. Then press the **Program** button below. Leave everything else as it is.
-6. When it is done, unplug the device and plug it in again.
+3. Press **Connect (1)**. A small window lists the devices. Pick yours, which has the name of a USB device, and press **Connect**
+   in that window.
+
+   <img src="images/install-connect.png" width="560" alt="esptool-js when it opens. 1: the Connect button">
+
+4. The page now looks like this. If you do not see it, scroll up a little.
+
+   <img src="images/install-write.png" width="560" alt="After connecting. 2: Flash Address, 3: the button to choose a file, 4: the Program button. Erase Flash is crossed out">
+
+   - **Change Flash Address (2): `0x0` for the first time, `0x10000` for an update.** At first it says `0x1000`, which is wrong for
+     these files.
+   - With the button **(3)**, choose the file you downloaded.
+   - Check 2 and 3 once more, then press **Program (4)**.
+   - The red **Erase Flash** erases everything, also your settings and pictures. Do not press it unless you want that.
+
+5. Wait 1 to 2 minutes. While it writes, there is a blue bar to the right of the file. When the bar is gone, look at the black area at
+   the bottom of the page. **If it says `Hash of data verified.`, it worked.**
+
+   <img src="images/install-done.png" width="560" alt="The black area says: Hash of data verified.">
+
+6. Unplug the device and plug it in again.
 
 After the first time, go on with [the Wi-Fi](../README.md#start). After an update you are done.
 
@@ -33,7 +53,7 @@ then the reset button of the board (EN or RST). The password is in the line that
 
 ## If it does not work
 
-- **The device is not in the list:** on a Mac, allow the accessory to connect when macOS asks. Otherwise try another cable. Many only charge.
+- **The device is not in the list:** on a Mac, check that you allowed the accessory to connect. Otherwise try another cable. Many only charge.
 - **ATOMS3R does not connect:** hold the reset button on its side for about 2 seconds, until the green light comes on. Then try again.
 - **It stops while writing:** choose Baudrate 115200 before you press Connect.
 - **Nothing happens after writing:** check the address. With a wrong one the device does not start. Write the file for the first time again, to `0x0`. This erases the settings.
