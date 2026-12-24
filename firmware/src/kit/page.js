@@ -1,4 +1,4 @@
-let J=null,bad=0,logs=[],items=null,ren='',conf='',nm='',subtab='devs',U={},booting=0;const secs={},tots={};
+let J=null,bad=0,logs=[],items=null,ren='',conf='',nm='',subtab='devs',place={},faraway=0,U={},booting=0;const secs={},tots={};
 // For the LED previews
 const S={plugs:[],m:{liv:{temp:22,hum:50},bath:{temp:20,hum:60}},clk:0,age:1e9,lost:0};
 const dev=m=>J.devices.find(d=>d.mac==m),model=d=>L.m[d.model]||d.model,N=m=>{const d=dev(m);return d?d.name||`${model(d)} …${m.slice(-4)}`:`…${m.slice(-4)}`};
@@ -17,10 +17,15 @@ const used=m=>J.rows?.some(r=>[...r.conds,...r.off].some(c=>c.d==m)),sens=()=>J.
 const log=()=>logs.length?logs.map(e=>`<li><time>${ago(e.ago)}</time><div class="sp"><b>${esc(N(e.mac))}</b><small>${L.why[e.why]}</small></div><b>${L.what[e.what]}</b></li>`).join(''):`<li>${L.nolog}</li>`;
 // Settings: devices
 const row=(m,btns,extra='')=>{const d=dev(m);return`<li>${ren==m?`<label class="sp"><span class="sr">${L.name}</span><input id="rn" value="${esc(nm)}" placeholder="${L.name}" maxlength="30"></label><button class="main" id="rs" data-save="${m}">${L.save}</button>`:
-`<div class="sp"><b>${esc(N(m))}</b><small>${d?[d.name&&model(d),value(d),L.sig[d.rssi>-70?2:d.rssi>-85?1:0],d.battery!=null&&`${L.bat} ${d.battery}%`].filter(Boolean).join('・'):L.lost}</small></div>${d?`<button id="r${m}" data-ren="${m}" aria-label="${esc(N(m))}: ${L.ren}">${L.ren}</button>`:''}${btns}`}${extra}</li>`};
+`<div class="sp"><b>${esc(N(m))}</b><small>${d?[d.name&&model(d),d.on!=null&&(d.on?L.on:L.off),value(d),L.sig[d.rssi>-70?2:d.rssi>-85?1:0],d.battery!=null&&`${L.bat} ${d.battery}%`].filter(Boolean).join('・'):L.lost}</small></div>${d?`<button id="r${m}" data-ren="${m}" aria-label="${esc(N(m))}: ${L.ren}">${L.ren}</button>`:''}${btns}`}${extra}</li>`};
 const pass=(m,d)=>d?.hasKey?`<div class="pw"><span class="sub" style="align-self:center">${L.pws}</span><button id="pc" data-clear="${m}">${L.pwc}</button></div>`:`<form class="pw" id="pf" data-mac="${m}"><input id="pi" type="password" maxlength="20" autocomplete="off" aria-label="${L.pw}" placeholder="${L.pw}"><button class="${d?.locked?'main':'line'}">${L.save}</button><small style="flex-basis:100%"${d?.locked?' class="warn"':''}>${d?.locked?L.pwneed:L.pwn}</small></form>`;
-const devs=()=>{const first=plugs()[0]?.mac,mine=J.targets.map(m=>J.chosen.find(c=>c.mac==m)).filter(Boolean),rest=J.devices.filter(d=>!J.chosen.some(c=>c.mac==d.mac)).sort((a,b)=>b.can-a.can||!!b.name-!!a.name||(a.mac<b.mac?-1:1));
-return`<div><h2>${L.mine}</h2><p class="sub">${L.minen}</p><ul class="list">${mine.map(c=>{const m=c.mac,d=dev(m),q=conf==m;return row(m,`${!c.bot&&m!=first?`<button id="f${m}" data-first="${m}">${L.first}</button>`:''}<button class="line" id="u${m}" data-out="${m}">${q?L.out2:L.out}</button>`,(m==first?`<p class="tag" style="flex-basis:100%">${L.firstt}</p>`:'')+(q?`<p class="warn">${L.outq}</p>`:'')+(c.bot&&d?.mode=='press'?pass(m,d):''))}).join('')||`<li>${L.nomine}</li>`}</ul></div><div><h2>${L.others}</h2><ul class="list">${rest.map(d=>row(d.mac,d.can?`<button class="main" id="a${d.mac}" data-add="${d.mac}">${L.add1}</button>`:'')).join('')}</ul></div>`};
+// The neighbors' devices are heard, too. The strongest come first and the weak ones apart. The order is settled when the list is
+// opened, so that nothing moves under a finger; what is heard later goes to the end
+const iffy=d=>!d.name&&(d.rssi<=-85||place[d.mac]?.far),anew=()=>{place={};faraway=0;conf=''};
+const settle=ds=>{for(const d of ds.filter(d=>!place[d.mac]).sort((a,b)=>b.can-a.can||!!b.name-!!a.name||b.rssi-a.rssi||(a.mac<b.mac?-1:1)))place[d.mac]={n:Object.keys(place).length,far:iffy(d)};return ds.sort((a,b)=>place[a.mac].n-place[b.mac].n)};
+const other=d=>{const m=d.mac,q=conf=='+'+m;return row(m,d.can?`<button class="${q?'line':'main'}" id="a${m}" data-add="${m}">${q?L.add2:L.add1}</button>`:'',q?`<p class="warn">${L.addq}</p>`:'')};
+const devs=()=>{const first=plugs()[0]?.mac,mine=J.targets.map(m=>J.chosen.find(c=>c.mac==m)).filter(Boolean),rest=settle(J.devices.filter(d=>!J.chosen.some(c=>c.mac==d.mac))),far=rest.filter(d=>place[d.mac].far);
+return`<div><h2>${L.mine}</h2><p class="sub">${L.minen}</p><ul class="list">${mine.map(c=>{const m=c.mac,d=dev(m),q=conf==m;return row(m,`${!c.bot&&m!=first?`<button id="f${m}" data-first="${m}">${L.first}</button>`:''}<button class="line" id="u${m}" data-out="${m}">${q?L.out2:L.out}</button>`,(m==first?`<p class="tag" style="flex-basis:100%">${L.firstt}</p>`:'')+(q?`<p class="warn">${L.outq}</p>`:'')+(c.bot&&d?.mode=='press'?pass(m,d):''))}).join('')||`<li>${L.nomine}</li>`}</ul></div><div><h2>${L.others}</h2>${rest.some(d=>d.can&&d.on!=null)?`<p class="sub">${L.whose}</p>`:''}<ul class="list">${rest.filter(d=>!place[d.mac].far).map(other).join('')}</ul>${far.length?`<button id="fa" data-far="1" aria-expanded="${!!faraway}" style="margin-top:20px">${L.far(far.length)}</button>${faraway?`<ul class="list">${far.map(other).join('')}</ul>`:''}`:''}</div>`};
 // How telling the user's server goes. Nothing without one
 const mins=s=>s<120?L.sec1(s):L.min1(Math.round(s/60)),srv=()=>{const c=J.cloud;if(!c)return'';return c.error?`<p class="warn">${L.srvx(L.err[c.error]||'')}</p>`:`<p>${c.awsAge==null?L.srvw:L.srvk(mins(c.awsAge))}</p>`};
 const item=k=>items?.find(i=>i.key==k)?.value||'',unit=()=>{const n=U.night??item('night'),[a,b]=n=='off'?[]:n.split('-');
@@ -57,14 +62,14 @@ document.addEventListener('input',e=>{const t=e.target;if(t.closest('dialog'))re
 if(t.dataset.use)act('/api/rule',form(t.dataset.use,{...rowOf(t.dataset.use),en:t.checked}))});
 const reboot=async()=>{const b=['host','night','screen','srv','srv_token'].filter(k=>U[k]!=null&&(k=='srv_token'?U[k]:U[k]!=item(k))).map(k=>`${k}=${U[k]}`).join('\n');if(!b)return toast(L.nochg);const h=U.host&&U.host!=item('host')?U.host:'';if(!await send('/api/settings',b))return;booting=1;draw(1);
 setTimeout(()=>{if(h&&location.hostname.endsWith('.local'))location.host=h+'.local';else{booting=0;items=null;U={};loop()}},20000)};
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const d=b.dataset;if((d.out||'!'+d.gone)!==conf)conf='';
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const d=b.dataset;if((d.out||(d.add?'+'+d.add:'!'+d.gone))!==conf)conf='';
 if(d.on||d.off||d.press){b.disabled=true;delete drawn.cards}
 if(d.on)await act('/api/on',`plug=${d.on}&secs=${secs[d.on]??1800}`);else if(d.off)await act('/api/off','plug='+d.off);else if(d.press)await act('/api/press','bot='+d.press);
-else if(d.add)await act('/api/choose',`mac=${d.add}&use=on`);else if(d.first)await act('/api/choose',`mac=${d.first}&use=first`);
+else if(d.add){const t=dev(d.add);if(!conf&&t&&iffy(t)){conf='+'+d.add;draw(1)}else{conf='';await act('/api/choose',`mac=${d.add}&use=on`)}}else if(d.far){faraway=!faraway;draw(1)}else if(d.first)await act('/api/choose',`mac=${d.first}&use=first`);
 else if(d.out){const sure=conf==d.out;if(!sure){const j=await askNow();if(!j)return toast(L.offline);J=j}if(!sure&&(J.holds.includes(d.out)||/^(on|capped)$/.test(rowOf(d.out)?.st))){conf=d.out;draw(1)}else{conf='';await act('/api/choose',`mac=${d.out}&use=off`)}}
 else if(d.gone){if(conf){conf='';await act('/api/giveup','plug='+d.gone)}else{conf='!'+d.gone;draw(1)}}
 else if(d.clear)await act('/api/botkey',`mac=${d.clear}&pass=`);else if(d.ren){ren=d.ren;nm=dev(ren)?.name||'';draw(1);$('rn').focus()}else if(d.save)rename(d.save);
-else if(d.led)await act('/api/art','art='+d.led);else if(d.dsp)await act('/api/art','look='+d.dsp);else if(d.pet)await act('/api/art','pet='+d.pet);else if(d.pace)await act('/api/art','pace='+d.pace);else if(d.num)await act('/api/art','number='+(d.num=='true'?'on':'off'));else if(d.sea)await act('/api/art','season='+d.sea);else if(d.sub){subtab=d.sub;draw(1);load()}
+else if(d.led)await act('/api/art','art='+d.led);else if(d.dsp)await act('/api/art','look='+d.dsp);else if(d.pet)await act('/api/art','pet='+d.pet);else if(d.pace)await act('/api/art','pace='+d.pace);else if(d.num)await act('/api/art','number='+(d.num=='true'?'on':'off'));else if(d.sea)await act('/api/art','season='+d.sea);else if(d.sub){subtab=d.sub;anew();draw(1);load()}
 else if(d.lang){keep('lang',lang=d.lang);draw(1)}else if(d.look!=null){keep('look',theme=d.look);look();draw(1)}
 else if(d.edit)edit(d.edit);else if(d.again)act('/api/rule','again='+d.again);else if(b.id=='cs'||b.id=='cv')reboot();else if(b.id=='go')location.hash='setup'});
-addEventListener('hashchange',()=>{draw(1);scrollTo(0,0);load()});draw();loop();
+addEventListener('hashchange',()=>{anew();draw(1);scrollTo(0,0);load()});draw();loop();
