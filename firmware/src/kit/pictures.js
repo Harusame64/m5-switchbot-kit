@@ -1,6 +1,17 @@
 // Pictures of the user: which part of them, made to fit (128x128 dots of 16 bits), and sent one by one
-let fix=1,sending='',P=null;
-const ownPics=()=>`<p class="sub" style="margin-top:8px">${L.own.hint}</p><ul class="list">${['on','off'].map(w=>`<li><div class="sp"><b>${L.own[w]}</b><br><span class="sub">${sending&&sending.w==w?L.own.wait:L.own.n(J.pics[w])}</span></div>${J.pics[w]&&!sending?`<button data-wipe="${w}" id="w-${w}">${L.own.clear}</button>`:''}<label class="file">${L.own.pick}<input type="file" id="f-${w}" data-pics="${w}" accept="image/*" multiple${sending?' disabled':''}></label></li>`).join('')}</ul><label class="sw">${L.own.fix}<input type="checkbox" id="fix"${fix?' checked':''}></label><p class="sub">${L.own.pace}</p>${seg('pace',Object.entries(L.own.paces),J.pace)}<p class="sub">${L.own.num}</p>${seg('num',Object.entries(L.own.nums),String(J.number))}`;
+// The small ones are asked for one by one when the list has changed (rev). `tapped`: the one that was tapped, such as on:0
+let fix=1,sending='',P=null,tapped='',sure='',forSet='',asking=0;const small={on:{all:[]},off:{all:[]}};
+const ownPics=()=>{setTimeout(seeAll);const set=w=>{const n=J.pics[w],[sw,si]=tapped.split(':'),i=sw==w&&si<n?+si:-1,off=sending?' disabled':'';
+return`<h3 class="ph">${L.own[w]} <span class="sub">${sending.w==w?L.own.wait:L.own.n(n)}${n&&J.pics.now==w?' ・ '+L.own.now:''}</span></h3>${n?`<div class="thumbs">${Array.from({length:n},(_,k)=>`<button data-see="${w}:${k}" id="s-${w}${k}" aria-pressed="${k==i}" aria-label="${L.own.nth(k+1)}">${small[w].all[k]?`<img src="${small[w].all[k]}" alt="">`:''}<b>${k+1}</b></button>`).join('')}</div>`:''}
+${i<0?'':`<div class="foot">${n>1?`<button data-mv="-1" id="mvb"${i?off:' disabled'}>${L.own.fore}</button><button data-mv="1" id="mvn"${i<n-1?off:' disabled'}>${L.own.aft}</button>`:''}<button data-mv="0" id="mvd"${off}>${L.own.del}</button></div>`}
+<div class="foot"><button class="main" data-pick="${w}" id="p-${w}"${n<J.pics.most?off:' disabled'}>${n<J.pics.most?L.own.pick:L.own.full}</button>${n>1?`<button data-wipe="${w}" id="w-${w}"${off}>${sure==w?L.own.sure:L.own.clear}</button>`:''}</div>`};
+return`<p class="sub" style="margin-top:8px">${L.own.hint}</p>${set('on')+set('off')}<label class="sw">${L.own.fix}<input type="checkbox" id="fix"${fix?' checked':''}></label><p class="sub">${L.own.pace}</p>${seg('pace',Object.entries(L.own.paces),J.pace)}<p class="sub">${L.own.num}</p>${seg('num',Object.entries(L.own.nums),String(J.number))}`};
+// Back from the colors of the display (see suit) to those of the picture
+const unsuit=d=>{for(let i=0;i<d.length;i+=4){const c=[[1,1],[.86,1.12],[.74,1.25]].map(([k,p],n)=>(Math.sqrt(.04+3.2*Math.min(1,d[i+n]/255/k)**(1/p))-.2)*159.4),g=(c[0]*77+c[1]*150+c[2]*29)/256;c.forEach((v,n)=>d[i+n]=g+(v-g)/.88)}};
+const asImage=(b,fixed)=>{const[c,g]=canvas(64,64),m=g.createImageData(64,64),d=m.data;for(let i=0;i<4096;i++){const v=b[i*2]<<8|b[i*2+1];d[i*4]=(v>>11)*255/31;d[i*4+1]=(v>>5&63)*255/63;d[i*4+2]=(v&31)*255/31;d[i*4+3]=255}if(fixed)unsuit(d);g.putImageData(m,0,0);const u=c.toDataURL();drop(c);return u};
+const seeAll=async()=>{if(asking||sending||J?.look!='mine'||!J.pics||tabof()!='setup'||subtab!='leds')return;for(const w of['on','off']){const rev=J.pics.rev[+(w=='on')],n=J.pics[w];if(small[w].rev===rev)continue;asking=1;try{const all=[];for(let i=0;i<n;i++){const r=await fetch(`/api/picture?on=${+(w=='on')}&i=${i}`,{signal:AbortSignal.timeout?.(9000)});if(!r.ok)throw 0;all.push(asImage(new Uint8Array(await r.arrayBuffer()),r.headers.get('X-Fix')!='0'));if(!(small[w].all.length>i)){small[w].all=[...all];draw()}}small[w]={rev,all};draw()}catch{}finally{asking=0}}};
+// From now on only these, in this order. What is seen changes at once, the device follows
+const arrange=async(w,order)=>{sending={};small[w].all=order.map(i=>small[w].all[i]);J.pics[w]=order.length;draw(1);await send('/api/art',`pics=${w}:${order}`,20000);sending='';await load();draw(1)};
 // The display shows light colors almost white, and is a little green and blue, most in the dark. Measured in a photo of it
 const suit=d=>{for(let i=0;i<d.length;i+=4){const g=(d[i]*77+d[i+1]*150+d[i+2]*29)/256;[[1,1],[.86,1.12],[.74,1.25]].forEach(([k,p],n)=>{const c=Math.min(1,Math.max(0,(g+(d[i+n]-g)*.88)/255));d[i+n]=255*k*(c*c*.8+c*.2)**p})}};
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.fillRect(0,0,w,h);return[c,g]};
@@ -19,14 +30,19 @@ const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];for(let i=0;i<16384;i++){const t
 const look1=()=>{const o=P.all[P.i],s=side(o),g=$('cc').getContext('2d');keepIn(o);g.imageSmoothingQuality='high';g.fillRect(0,0,512,512);g.drawImage(o.c,o.x-s/2,o.y-s/2,s,s,0,0,512,512);$('cz').value=o.z};
 const paintCrop=()=>{const n=P.all.length,last=P.i==n-1;$('crop').innerHTML=`<div class="crop"><h2 id="chead">${L.own.crop}${n>1?` ${P.i+1}/${n}`:''}</h2><p class="sub">${L.own.drag}</p><canvas id="cc" width="512" height="512" tabindex="0" role="img" aria-label="${L.own.drag}"></canvas><label class="zoom">${L.own.zoom}<input type="range" id="cz" min="1" max="4" step="0.01"></label><p class="sub" id="csay" role="status"></p><div class="foot"><button id="cx" class="line">${P.i?L.own.back:L.cancel}</button>${last?'':`<button id="ca" class="line">${L.own.rest}</button>`}<button id="cn1" class="main">${last?L.own.send:L.own.next}</button></div></div>`;look1()};
 // From here until the dialog is closed no other pictures can be chosen
-const pickPics=async(w,files)=>{const most=J.pics.most,all=[];sending={w};draw(1);for(const f of files.slice(0,most))try{all.push(await opened(f))}catch{for(const o of all)drop(o.c);sending='';draw(1);return toast(L.own.bad(f.name))}
-try{P={w,all,i:0,over:files.length>most};paintCrop();$('crop').showModal();$('cc').focus()}catch{for(const o of all)drop(o.c);P=null;sending='';draw(1);toast(L.own.fail)}};
+const pickPics=async(w,files)=>{const room=J.pics.most-J.pics[w],all=[];sending={w};draw(1);for(const f of files.slice(0,room))try{all.push(await opened(f))}catch{for(const o of all)drop(o.c);sending='';draw(1);return toast(L.own.bad(f.name))}
+try{P={w,all,i:0,over:files.length>room,first:J.pics[w],done:0};paintCrop();$('crop').showModal();$('cc').focus()}catch{for(const o of all)drop(o.c);P=null;sending='';draw(1);toast(L.own.fail)}};
 // The dialog stays until all are sent: if that fails, nothing has to be chosen again. Closing it stops the sending
 const sendPics=async()=>{const p=P,{w,all,over}=p,lock=on=>{p.busy=on;for(const b of $('crop').querySelectorAll('button,input'))b.disabled=on&&b.id!='cx';$('cx').textContent=p.i&&!on?L.own.back:L.cancel};
 const twice=async(u,b)=>await send(u,b,20000)||(await new Promise(r=>setTimeout(r,1500)),P==p&&await send(u,b,20000));
-let ok;lock(true);$('csay').textContent=L.own.wait;try{const ready=all.map(fitted);ok=await twice('/api/art','clear='+w);for(let i=0;ok&&P==p&&i<ready.length;i++){$('csay').textContent=L.own.busy(i+1,ready.length);ok=await twice(`/api/picture?on=${+(w=='on')}&i=${i}`,ready[i])}}catch{ok=false}
+let ok=true;lock(true);$('csay').textContent=L.own.wait;try{const ready=all.map(fitted);for(let i=p.done;ok&&P==p&&i<ready.length;i++){$('csay').textContent=L.own.busy(i+1,ready.length);ok=await twice(`/api/picture?on=${+(w=='on')}&i=${p.first+i}&fix=${+fix}`,ready[i]);if(ok)p.done=i+1}}catch{ok=false}
 if(P==p){if(ok){$('crop').close();toast(over?L.own.most(all.length):L.own.done)}else{lock(false);$('csay').textContent=L.own.fail}}load()};
-document.addEventListener('change',e=>{const t=e.target;if(t.id=='fix'){fix=t.checked;draw(1)}if(t.dataset.pics&&t.files.length&&!sending){const f=[...t.files];t.value='';pickPics(t.dataset.pics,f)}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id=='fix'){fix=+t.checked;draw(1)}if(t.id=='pics'&&t.files.length&&!sending){const f=[...t.files];t.value='';pickPics(forSet,f)}});
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(!d||sending)return;if(d.wipe!=sure||!d.wipe)sure='';
+if(d.pick){forSet=d.pick;$('pics').click()}
+if(d.see){tapped=tapped==d.see?'':d.see;draw(1)}
+if(d.wipe){if(sure){sure=tapped='';arrange(d.wipe,[])}else{sure=d.wipe;draw(1)}}
+if(d.mv){const[w,i]=tapped.split(':'),all=Array.from({length:J.pics[w]},(_,k)=>k),[one]=all.splice(i,1);if(+d.mv){all.splice(+i+ +d.mv,0,one);tapped=w+':'+(+i+ +d.mv)}else tapped='';arrange(w,all)}});
 {const C=$('crop'),on=(n,f)=>C.addEventListener(n,f),at=new Map,now=()=>P.all[P.i];
 const zoom=(o,z)=>{o.z=Math.min(4,Math.max(1,z));look1()};
 on('close',()=>{for(const o of P.all)drop(o.c);P=null;sending='';at.clear();C.innerHTML='';draw(1)});

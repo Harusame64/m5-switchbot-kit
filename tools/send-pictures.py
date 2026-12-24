@@ -84,10 +84,10 @@ def main():
     ready = {which: frames(files, a.as_is) for which, files in sets.items()}
     api = a.device.rstrip("/") + "/api/"
     for which, (pictures, _) in ready.items():
-        post(api + "art", f"clear={which}".encode())
+        post(api + "art", f"pics={which}:".encode())
         for i, body in enumerate(pictures):
             print(f"\r{which}: {i + 1}/{len(pictures)}", end="", flush=True)
-            post(f"{api}picture?on={int(which == 'on')}&i={i}", body)
+            post(f"{api}picture?on={int(which == 'on')}&i={i}&fix={int(not a.as_is)}", body)
         print()
     pace = a.pace or ("movie" if max(n for _, n in ready.values()) > 4 else "normal")
     post(api + "art", f"pace={pace}".encode())

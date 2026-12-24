@@ -64,7 +64,7 @@ else if(d.add)await act('/api/choose',`mac=${d.add}&use=on`);else if(d.first)awa
 else if(d.out){const sure=conf==d.out;if(!sure){const j=await askNow();if(!j)return toast(L.offline);J=j}if(!sure&&(J.holds.includes(d.out)||/^(on|capped)$/.test(rowOf(d.out)?.st))){conf=d.out;draw(1)}else{conf='';await act('/api/choose',`mac=${d.out}&use=off`)}}
 else if(d.gone){if(conf){conf='';await act('/api/giveup','plug='+d.gone)}else{conf='!'+d.gone;draw(1)}}
 else if(d.clear)await act('/api/botkey',`mac=${d.clear}&pass=`);else if(d.ren){ren=d.ren;nm=dev(ren)?.name||'';draw(1);$('rn').focus()}else if(d.save)rename(d.save);
-else if(d.led)await act('/api/art','art='+d.led);else if(d.dsp)await act('/api/art','look='+d.dsp);else if(d.pet)await act('/api/art','pet='+d.pet);else if(d.wipe)await act('/api/art','clear='+d.wipe);else if(d.pace)await act('/api/art','pace='+d.pace);else if(d.num)await act('/api/art','number='+(d.num=='true'?'on':'off'));else if(d.sea)await act('/api/art','season='+d.sea);else if(d.sub){subtab=d.sub;draw(1);load()}
+else if(d.led)await act('/api/art','art='+d.led);else if(d.dsp)await act('/api/art','look='+d.dsp);else if(d.pet)await act('/api/art','pet='+d.pet);else if(d.pace)await act('/api/art','pace='+d.pace);else if(d.num)await act('/api/art','number='+(d.num=='true'?'on':'off'));else if(d.sea)await act('/api/art','season='+d.sea);else if(d.sub){subtab=d.sub;draw(1);load()}
 else if(d.lang){keep('lang',lang=d.lang);draw(1)}else if(d.look!=null){keep('look',theme=d.look);look();draw(1)}
 else if(d.edit)edit(d.edit);else if(d.again)act('/api/rule','again='+d.again);else if(b.id=='cs'||b.id=='cv')reboot();else if(b.id=='go')location.hash='setup'});
 addEventListener('hashchange',()=>{draw(1);scrollTo(0,0);load()});draw();loop();

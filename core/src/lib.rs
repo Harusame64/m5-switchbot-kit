@@ -13,6 +13,7 @@ pub mod led;
 pub mod limit;
 pub mod names;
 pub mod press;
+pub mod order;
 pub mod pulse;
 pub mod pulses;
 pub mod restart;

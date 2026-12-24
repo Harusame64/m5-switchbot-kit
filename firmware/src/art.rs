@@ -15,7 +15,7 @@ use crate::web::{change, change_raw, Reply};
 use crate::{pictures, Phase, Store};
 
 /// How many [`routes`] adds
-pub const HANDLERS: usize = if cfg!(esp32s3) { 2 } else { 1 };
+pub const HANDLERS: usize = if cfg!(esp32s3) { 3 } else { 1 };
 
 const KEY: &str = "art";
 /// The picture of a display, by its code. [`OWN`]: the same as the LEDs
@@ -122,7 +122,7 @@ fn name() -> &'static str {
 
 /// `own`: the name of the app's own picture, if it has one. It is shown until another one is chosen
 pub fn load(store: &Store, own: Option<&'static str>) {
-    pictures::load();
+    pictures::load(store);
     if let Some(own) = own {
         let _ = OWN_NAME.set(own);
         CHOSEN.store(OWN, Relaxed);
@@ -202,10 +202,11 @@ pub fn status(out: &mut String) -> std::fmt::Result {
 }
 
 pub fn routes(server: &mut EspHttpServer<'static>, store: &Store) -> anyhow::Result<()> {
-    let store = store.clone();
+    let (store, store2) = (store.clone(), store.clone());
     server.fn_handler("/api/art", Method::Post, move |req| change(req, |b| set(&store, b)))?;
     if cfg!(esp32s3) {
-        server.fn_handler("/api/picture", Method::Post, |req| change_raw(req, pictures::take))?;
+        server.fn_handler("/api/picture", Method::Post, move |req| change_raw(req, |req| pictures::take(&store2, req)))?;
+        server.fn_handler("/api/picture", Method::Get, pictures::give)?;
     }
     Ok(())
 }
@@ -230,8 +231,8 @@ fn set(store: &Store, body: &str) -> Reply {
         let code = ["off", "on"].iter().position(|w| *w == which).ok_or("入力内容が正しくありません")?;
         return keep(store, NUMBER_KEY, &NUMBER, code as u8);
     }
-    if let Some(which) = body.strip_prefix("clear=") {
-        return pictures::clear(["off", "on"].iter().position(|w| *w == which).ok_or("入力内容が正しくありません")? == 1);
+    if let Some(order) = body.strip_prefix("pics=") {
+        return pictures::arrange(store, order);
     }
     if let Some(name) = body.strip_prefix("pet=") {
         return keep(store, PET_KEY, &PET, Pet::from_name(name).ok_or("入力内容が正しくありません")? as u8);

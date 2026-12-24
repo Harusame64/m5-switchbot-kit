@@ -5,11 +5,14 @@ use std::sync::atomic::{AtomicU32, AtomicU8, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use esp_idf_svc::http::server::{EspHttpConnection, Request};
+use esp_idf_svc::io::Write as _;
 use esp_idf_svc::partition::EspPartition;
 use esp_idf_svc::sys::EspError;
 use log::warn;
+use sbl_core::order;
 
-use crate::sys;
+use crate::web::read_allowed;
+use crate::{sys, Store};
 
 /// Two bytes for each of 128x128 dots
 const BYTES: usize = 128 * 128 * 2;
@@ -24,13 +27,19 @@ const MANY: usize = 32;
 const BAD: &str = "画像の形が正しくありません";
 pub const NO_PLACE: &str = "この本体には画像を保存できません";
 const FAILED: &str = "保存できませんでした";
+const CHANGED: &str = "ほかの画面から画像が変更されました。もう一度送ってください";
 
 /// Set once, when starting. Not there on a device without the partition
 static PLACE: OnceLock<Mutex<EspPartition>> = OnceLock::new();
-/// How many there are for OFF and for ON
-static COUNTS: [AtomicU8; 2] = [const { AtomicU8::new(0) }; 2];
-/// Goes up with each change, so that it is drawn anew
-static CHANGES: AtomicU32 = AtomicU32::new(0);
+/// Which places the pictures for OFF and for ON are in, in the order in which they are shown
+static LISTS: Mutex<[Vec<u8>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
+/// Each goes up with a change of its list, so that it is drawn and fetched anew
+static CHANGES: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+/// Of which list the last one shown was
+static SHOWN: AtomicU8 = AtomicU8::new(0);
+const KEYS: [&str; 2] = ["pics-off", "pics-on"];
+/// Before the places in what is stored, because an empty value might be taken for none
+const FORM: u8 = 1;
 
 fn with<T>(f: impl FnOnce(&mut EspPartition) -> Result<T, EspError>) -> Result<T, &'static str> {
     let mut place = PLACE.get().ok_or(NO_PLACE)?.lock().unwrap_or_else(PoisonError::into_inner);
@@ -40,31 +49,49 @@ fn with<T>(f: impl FnOnce(&mut EspPartition) -> Result<T, EspError>) -> Result<T
     })
 }
 
-fn many(on: bool) -> usize {
-    COUNTS[usize::from(on)].load(Relaxed).into()
+fn list(on: bool) -> Vec<u8> {
+    LISTS.lock().unwrap_or_else(PoisonError::into_inner)[usize::from(on)].clone()
 }
 
-fn set_many(on: bool, n: usize) {
-    COUNTS[usize::from(on)].store(n as u8, Relaxed);
-    CHANGES.fetch_add(1, Relaxed);
+fn show_list(on: bool, list: Vec<u8>) {
+    LISTS.lock().unwrap_or_else(PoisonError::into_inner)[usize::from(on)] = list;
+    CHANGES[usize::from(on)].fetch_add(1, Relaxed);
 }
 
-fn start_of(on: bool, i: usize) -> usize {
-    (usize::from(on) * MANY + i) * EACH
+fn start_of(on: bool, place: u8) -> usize {
+    (usize::from(on) * MANY + usize::from(place)) * EACH
 }
 
-fn is_there(on: bool, i: usize) -> bool {
+fn is_there(on: bool, place: u8) -> bool {
     let mut mark = [0; MARK.len()];
-    with(|p| p.read(start_of(on, i) + BYTES, &mut mark)).is_ok() && mark == MARK
+    with(|p| p.read(start_of(on, place) + BYTES, &mut mark)).is_ok() && mark == MARK
 }
 
-pub fn load() {
+pub fn load(store: &Store) {
     let Some(place) = sys::picture_partition().filter(|p| p.size() >= 2 * MANY * EACH) else { return };
     let _ = PLACE.set(Mutex::new(place));
     for on in [false, true] {
-        // Those without a gap from the first on
-        set_many(on, (0..MANY).take_while(|i| is_there(on, *i)).count());
+        let there: Vec<u8> = (0..MANY as u8).filter(|p| is_there(on, *p)).collect();
+        let mut buf = [0; 1 + MANY];
+        let list = match store.blob(KEYS[usize::from(on)], &mut buf) {
+            Some([FORM, places @ ..]) => places.iter().copied().filter(|p| there.contains(p)).collect(),
+            _ => there, // after the settings were erased
+        };
+        show_list(on, list);
     }
+}
+
+/// Stores a new list and shows it. Only then the pictures that are no longer in it may go
+fn change(store: &Store, on: bool, new: Vec<u8>) -> Result<(), &'static str> {
+    let stored: Vec<u8> = std::iter::once(FORM).chain(new.iter().copied()).collect();
+    store.save_blob(KEYS[usize::from(on)], &stored).map_err(|e| {
+        warn!("pictures: cannot store the order: {e}");
+        FAILED
+    })?;
+    let gone: Vec<u8> = list(on).into_iter().filter(|p| !new.contains(p)).collect();
+    show_list(on, new);
+    // Without its mark it is no picture, also after the settings were erased
+    gone.into_iter().try_for_each(|p| with(|part| part.erase(start_of(on, p) + BYTES, BLOCK)))
 }
 
 /// Whether this device has a place for them
@@ -75,13 +102,16 @@ pub fn can() -> bool {
 /// The number of the picture to show, another number for each change of what is to be seen, and whether it was made for ON but
 /// the plug is OFF
 pub fn at(on: bool, turn: u32) -> (Option<u8>, u32, bool) {
+    let lists = LISTS.lock().unwrap_or_else(PoisonError::into_inner);
     // If there are none for this, those of the other
-    let from = if many(on) > 0 { on } else { !on };
-    let (n, changes) = (many(from), CHANGES.load(Relaxed) << 8);
-    if n == 0 {
+    let from = on != lists[usize::from(on)].is_empty();
+    let list = &lists[usize::from(from)];
+    let changes = CHANGES.iter().fold(0u32, |sum, c| sum.wrapping_add(c.load(Relaxed))) << 8;
+    if list.is_empty() {
         return (None, changes, false);
     }
-    let which = usize::from(from) * MANY + turn as usize % n;
+    SHOWN.store(from.into(), Relaxed);
+    let which = usize::from(from) * MANY + usize::from(list[turn as usize % list.len()]);
     (Some(which as u8), changes | which as u32, from && !on)
 }
 
@@ -94,45 +124,57 @@ pub fn status(out: &mut String) -> std::fmt::Result {
     if !can() {
         return Ok(());
     }
-    write!(out, r#","pics":{{"off":{},"on":{},"most":{MANY}}}"#, many(false), many(true))
+    let ([off, on], [a, b]) = ([false, true].map(|on| list(on).len()), [0, 1].map(|i| CHANGES[i].load(Relaxed)));
+    let now = ["off", "on"][usize::from(SHOWN.load(Relaxed)) & 1];
+    write!(out, r#","pics":{{"off":{off},"on":{on},"most":{MANY},"rev":[{a},{b}],"now":"{now}"}}"#)
 }
 
-/// Takes away all of the pictures for ON or for OFF
-pub fn clear(on: bool) -> Result<(), &'static str> {
+/// `on:2,0`: from now on only these, in this order, named by where they are now. Nothing after the colon: none
+pub fn arrange(store: &Store, text: &str) -> Result<(), &'static str> {
     if !can() {
         return Err(NO_PLACE);
     }
-    // The mark is enough. From the last one on, so that no gap is left if the power fails
-    for i in (0..many(on)).rev() {
-        with(|p| p.erase(start_of(on, i) + BYTES, BLOCK))?;
-        set_many(on, i);
-    }
-    Ok(())
-}
-
-/// `?on=1&i=0`, and the dots as the body
-pub fn take(req: &mut Request<&mut EspHttpConnection>) -> Result<(), &'static str> {
-    let query = req.uri().split_once('?').map_or("", |q| q.1);
-    let of = |key: &str| query.split('&').find_map(|p| p.strip_prefix(key));
-    let on = match of("on=") {
-        Some("0") => false,
-        Some("1") => true,
+    let (on, order) = match text.split_once(':') {
+        Some(("on", order)) => (true, order),
+        Some(("off", order)) => (false, order),
         _ => return Err(BAD),
     };
-    let i = of("i=").and_then(|i| i.parse::<usize>().ok()).filter(|i| *i < MANY).ok_or(BAD)?;
+    let mut new = Vec::new();
+    order::arranged(order, &list(on), |p| new.push(p)).ok_or(CHANGED)?;
+    change(store, on, new)
+}
+
+/// Which one is meant by `?on=1&i=0`, and the rest of the question
+fn asked<'a>(req: &'a Request<&mut EspHttpConnection>) -> Option<(bool, usize, &'a str)> {
+    let query = req.uri().split_once('?')?.1;
+    let of = |key: &str| query.split('&').find_map(|p| p.strip_prefix(key));
+    let on = match of("on=")? {
+        "0" => false,
+        "1" => true,
+        _ => return None,
+    };
+    Some((on, of("i=")?.parse().ok().filter(|i| *i < MANY)?, query))
+}
+
+/// `?on=1&i=0`, and the dots as the body: a new one if `i` is the number of those that are there, otherwise in place of that one.
+/// With `&fix=0` its colors were not adjusted for this display
+pub fn take(store: &Store, req: &mut Request<&mut EspHttpConnection>) -> Result<(), &'static str> {
+    let (on, i, query) = asked(req).ok_or(BAD)?;
+    let fixed = !query.split('&').any(|p| p == "fix=0");
     if req.header("Content-Length").and_then(|n| n.parse().ok()) != Some(BYTES) {
         return Err(BAD);
     }
-    // There would be a gap
-    if i > many(on) {
-        return Err("ほかの画面から画像が変更されました。もう一度送ってください");
+    if !can() {
+        return Err(NO_PLACE);
     }
-    let start = start_of(on, i);
-    // Not a picture until all of it is there. Those after it go, too: they belonged to the ones before
-    for k in (i..many(on).max(i + 1)).rev() {
-        with(|p| p.erase(start_of(on, k) + BYTES, BLOCK))?;
-        set_many(on, k);
+    let mut new = list(on);
+    if i > new.len() {
+        return Err(CHANGED);
     }
+    // Beside the old one, which stays until all of the new one is there. If all places are taken, over it
+    let place = order::free(&new, MANY as u8).or(new.get(i).copied()).ok_or(BAD)?;
+    let start = start_of(on, place);
+    with(|p| p.erase(start + BYTES, BLOCK))?;
     let mut block = vec![0; BLOCK];
     for at in (start..start + BYTES).step_by(BLOCK) {
         let mut len = 0;
@@ -147,7 +189,39 @@ pub fn take(req: &mut Request<&mut EspHttpConnection>) -> Result<(), &'static st
             p.write(at, &block)
         })?;
     }
-    with(|p| p.write(start + BYTES, &MARK))?;
-    set_many(on, i + 1);
+    let [a, b, c, d] = MARK;
+    with(|p| p.write(start + BYTES, &[a, b, c, d, fixed.into(), 0xFF, 0xFF, 0xFF]))?;
+    match new.get_mut(i) {
+        Some(old) => *old = place,
+        None => new.push(place),
+    }
+    change(store, on, new)
+}
+
+/// One of them for the page, half as wide and high: 64x64 dots
+pub fn give(req: Request<&mut EspHttpConnection>) -> anyhow::Result<()> {
+    let Some(req) = read_allowed(req)? else { return Ok(()) };
+    let found = asked(&req).and_then(|(on, i, _)| Some(start_of(on, *list(on).get(i)?)));
+    let small = found.map(|start| {
+        let (mut two, mut small, mut fixed) = ([0; 512], Vec::with_capacity(BYTES / 4), [0; 1]);
+        with(|p| p.read(start + BYTES + MARK.len(), &mut fixed))?;
+        for y in 0..64 {
+            with(|p| p.read(start + y * two.len(), &mut two))?;
+            for x in 0..64 {
+                // The mean of four, or the pattern that hides the steps of the colors would show
+                let four = [0, 2, 256, 258].map(|k| u32::from(u16::from_be_bytes([two[x * 4 + k], two[x * 4 + k + 1]])));
+                let mean = |low: u32, all: u32| ((four.iter().map(|c| c >> low & all).sum::<u32>() + 2) / 4) << low;
+                small.extend_from_slice(&((mean(11, 31) | mean(5, 63) | mean(0, 31)) as u16).to_be_bytes());
+            }
+        }
+        Ok::<_, &str>((small, fixed != [0]))
+    });
+    sys::note_stack(sys::HTTP);
+    let Some(Ok((small, fixed))) = small else {
+        req.into_status_response(404)?;
+        return Ok(());
+    };
+    let head = [("Content-Type", "application/octet-stream"), ("Cache-Control", "no-store"), ("X-Fix", if fixed { "1" } else { "0" })];
+    req.into_response(200, None, &head)?.write_all(&small)?;
     Ok(())
 }
