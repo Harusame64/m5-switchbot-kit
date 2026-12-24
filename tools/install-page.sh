@@ -30,7 +30,7 @@ one() { # name, chip, where its bootloader begins
     [ "$(tail -c +$((0x8000 + 1)) "$full" | head -c 2 | od -An -tx1 | tr -d ' \n')" = aa50 ] || { echo "$full: no partition table"; exit 1; }
     head -c $((0x9000)) "$full" | tail -c +$(($3 + 1)) > "$page/$1-start.bin"
     tail -c +$((0xE000 + 1)) "$full" > "$page/$1-program.bin"
-    [ -z "$(head -c $((0x2000)) "$page/$1-program.bin" | tr -d '\377' | head -c 1 | od -An -tx1)" ] || { echo "$full: otadata is not empty"; exit 1; }
+    [ -z "$(head -c $((0x2000)) "$page/$1-program.bin" | LC_ALL=C tr -d '\377' | head -c 1 | od -An -tx1)" ] || { echo "$full: otadata is not empty"; exit 1; }
     # The kit does not speak Improv, so do not wait for it. install.js decides about erasing; the prompt is for the case that the
     # window of ESP Web Tools itself is used: without it, everything would be erased each time
     cat > "$page/$1.json" << END
