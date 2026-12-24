@@ -4,12 +4,12 @@
 <p class="sub">In force since 2026-12-25</p>
 <h2>1. What is stored on the device</h2>
 <p>The name and password of your Wi-Fi, the devices to operate and their names, the password of a Bot (if it has one), your automations and how far they have got, the name of the device itself, the settings of the display, and the pictures you put on it. If you set up a server of your own: its address and access token, too.</p>
-<p><b>None of this is encrypted.</b> Somebody who has the device can read it over USB. Before you give it away or throw it away, choose “Erase everything first” on the <a href="install.html">install page</a>.</p>
+<p><b>None of this is encrypted.</b> Somebody who has the device can read it over USB. Before you give it away or throw it away, choose “Erase everything first” on the <a href="install.html">install page</a>. Your settings and pictures are then gone, and only the software in its first state is left.</p>
 <h2>2. What the device communicates</h2>
 <table>
 <tr><th scope="row">Time of day</th><td>It asks ntp.nict.jp, time.google.com and pool.ntp.org for the time. Those who run them see your IP address.</td></tr>
-<tr><th scope="row">Bluetooth</th><td>It looks for SwitchBot devices nearby and receives their values. It connects to the plugs and Bots that you chose, to operate them. The values of your neighbours’ devices can appear on the page, too.</td></tr>
-<tr><th scope="row">Settings page</th><td>It communicates only within your Wi-Fi, without encryption (https).</td></tr>
+<tr><th scope="row">Bluetooth</th><td>It looks for SwitchBot devices nearby and receives their values. It connects to the plugs and Bots that you chose, to operate them. The values of your neighbours’ devices can appear on the page, too, but it operates only those that you chose.</td></tr>
+<tr><th scope="row">Settings page</th><td>It communicates only within your Wi-Fi (during the first setup: within the Wi-Fi of the device itself). There is no encryption (https), so somebody in the same Wi-Fi may be able to read along.</td></tr>
 <tr><th scope="row">A server of your own</th><td>Only if you enter an address in the settings, it sends this there once a minute: the values of the devices you use (with battery, power and signal strength), the names you gave them, their numbers (MAC addresses), what was turned on and off, the name and running time of the device itself, and the access token. At first the address is empty, and nothing is sent.</td></tr>
 </table>
 <h2>3. This site</h2>
@@ -19,6 +19,6 @@
 <li>The install page talks over USB only to the device you pick. The name of the device, which it reads so that you can check it, stays in your browser.</li>
 </ul>
 <h2>4. When you write to us</h2>
-<p><a href="https://github.com/Harusame64/m5-switchbot-kit/issues">GitHub issues</a> are public and show the name of your account. Do not write your Wi-Fi password, address or the like there.</p>
+<p><a href="https://github.com/Harusame64/m5-switchbot-kit/issues">GitHub issues</a> are public and show the name of your account. Do not write your Wi-Fi password, address or the like there. What you send through the <a href="https://github.com/Harusame64/m5-switchbot-kit/security">private report of a security problem</a> is read by the author only.</p>
 <h2>5. Changes</h2>
 <p>When this policy changes, the date of the change is shown on this page.</p>

@@ -20,22 +20,23 @@ concurrency: release
 jobs:
   # Before the long build, not after it
   allowed:
-    if: inputs.what != 'site'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: inputs.what != 'test'
+        run: '[ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::only from main"; exit 1; }'
       - if: inputs.what == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::releases are made from main only"; exit 1; }
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' firmware/Cargo.toml | head -1)
           tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
           if grep -qx "refs/tags/v$version" <<< "$tags"; then echo "::error::v$version exists: raise the version in firmware/Cargo.toml"; exit 1; fi
 
   build:
+    if: inputs.what != 'site'
     needs: allowed
     strategy:
       matrix:
@@ -114,8 +115,8 @@ jobs:
           gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md
 
   site:
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.publish.result == 'success' || inputs.what == 'site') }}
-    needs: publish
+    if: ${{ !cancelled() && needs.allowed.result == 'success' && (needs.publish.result == 'success' || inputs.what == 'site') }}
+    needs: [allowed, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: read

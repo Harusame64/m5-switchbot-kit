@@ -13,7 +13,8 @@
 <li>tells you to install an app on your computer or phone</li>
 </ul>
 <p>You enter your Wi-Fi password in one place only: the page that opens after you join the Wi-Fi of the device itself (<code>m5-switchbot-kit</code>). This site never asks for it.</p>
-<h2>Check that a file is genuine</h2>
+<h2>Check that a file is genuine (for experts)</h2>
+<p>For normal use, checking the address as above is enough.</p>
 <p>The files are built on GitHub from the public source, with a proof that they were made in this repository. With the <a href="https://cli.github.com/">GitHub CLI</a> you can check a <a href="https://github.com/Harusame64/m5-switchbot-kit/releases/latest">file you downloaded</a>:</p>
 <pre><code>gh attestation verify m5-switchbot-kit-atoms3r.bin --repo Harusame64/m5-switchbot-kit</code></pre>
 <p>The <a href="install.html">install page</a> writes the same files. After a check of their proof, they are cut into parts, to write around the saved settings (<a href="../SHA256SUMS">SHA-256 of the parts</a>).</p>

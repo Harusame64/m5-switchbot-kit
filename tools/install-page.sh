@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 dist=$PWD/dist
 page=$dist/page
 # VERSION: that of the files, if they are not from this source
-version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' firmware/Cargo.toml | head -1)}
+version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' firmware/Cargo.toml | head -1 | tr -d '\r')}
 # Pinned, and served from the page itself: what writes to the devices must not change without us
 tools=esp-web-tools-10.5.2.tgz
 sum=35681b4f1910a95f51a592ad9701f059ff60d2902ad94df9e1ad7ee59ab6b7ca
@@ -58,7 +58,8 @@ one atoms3r ESP32-S3 0x0
 one esp32-devkit ESP32 0x1000
 node tools/site.mjs "$page"
 # What install.js begins with
-for f in $(sed -n "s|^import .\./\(esp-web-tools/[^']*\).*|\1|p" web/install.js); do [ -f "$page/$f" ] || { echo "no $f"; exit 1; }; done
+f=$(sed -n "s|^import .\./\(esp-web-tools/[^']*\).*|\1|p" web/install.js)
+[ -n "$f" ] && [ -f "$page/$f" ] || { echo "install.js needs a file that is not there: $f"; exit 1; }
 cd "$page"
 sha ./*.bin > SHA256SUMS
 ls -l

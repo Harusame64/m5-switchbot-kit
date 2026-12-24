@@ -20,7 +20,7 @@ const head = (lang, title, about, page, up) => `<!doctype html><html lang="${lan
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${title}</title><meta name="description" content="${about}">
 <link rel="icon" href="${up}atom-matrix.svg"><link rel="stylesheet" href="${up}site.css">
 ${['ja', 'en'].map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}${l}/${file(page)}">`).join('\n')}
-<link rel="alternate" hreflang="x-default" href="${SITE}">`;
+<link rel="alternate" hreflang="x-default" href="${SITE}${page == 'index' ? '' : `en/${file(page)}`}">`;
 
 for (const lang of ['ja', 'en']) {
   const W = WORDS[lang], other = lang == 'ja' ? 'en' : 'ja';
@@ -28,6 +28,7 @@ for (const lang of ['ja', 'en']) {
   for (const page of PAGES) {
     const text = fs.readFileSync(new URL(`${lang}/${page}.html`, web), 'utf8').replaceAll('\r\n', '\n');
     const [, title, about] = text.match(/^<!-- (.*?) \| (.*?) -->\n/);
+    if (/["<>&]/.test(title + about)) throw new Error(`${lang}/${page}: no quotes or < > & in the first line`);
     const link = (p) => `<a href="${file(p) || './'}"${p == page ? ' aria-current="page"' : ''}>${W[p]}</a>`;
     fs.writeFileSync(path.join(out, lang, `${page}.html`), `${head(lang, `${title} | m5-switchbot-kit`, about, page, '../')}
 <link rel="canonical" href="${SITE}${lang}/${file(page)}">
@@ -57,7 +58,7 @@ for (const page of ['index.html', ...['ja', 'en'].flatMap((l) => PAGES.map((p) =
   const say = (what) => { bad++; console.error(`BAD  ${page}: ${what}`) };
   if (/ style=|<style| on[a-z]+=|<script(?! (type="module" )?src=)/.test(text)) say('the Content-Security-Policy does not allow this');
   if (/<(script|img)[^>]* src="https?:|<link rel="(stylesheet|icon)" href="https?:/.test(text)) say('something comes from another site');
-  for (const [, to] of text.matchAll(/(?:href|src)="([^"#:]+)"/g)) {
+  for (const [, to] of text.matchAll(/(?:href|src)="([^"#:]+)(?:#[^"]*)?"/g)) {
     // Made by tools/install-page.sh after this
     if (to.endsWith('SHA256SUMS')) continue;
     const at = path.join(out, path.dirname(page), to);

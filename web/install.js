@@ -10,8 +10,8 @@ const T = {
     framed: '安全のため、ほかのサイトの中に表示されたときは書き込めません。https://harusame64.github.io/m5-switchbot-kit/ を直接開いてください。',
     pick: n => `${n} に書き込みます`, steps: n => ['下の「機器の一覧を開く」を押す', `出てきた一覧で <b>${n}</b> を選び、「接続」を押す`], open: '機器の一覧を開く', stop: 'やめる',
     pickNote: 'まだ何も書き込みません。一覧の名前が違っていても、1つだけならそれを選びます（「ペア設定済み」でも構いません）。合っているかは、次の画面で確かめます。',
-    none: '本体が選ばれませんでした', noneText: '一覧に出なかったときは、次を確かめてください。', noneList: ['充電専用のケーブルでは出ません', 'Mac では、アクセサリの接続を許可しましたか'], again: 'もう一度', all: 'すべて表示',
-    allNote: 'それでも出ないときは「すべて表示」を押し、ケーブルを抜くと消える名前を選んでください。',
+    none: '本体が選ばれませんでした', noneText: '一覧に出なかったときは、次を確かめてください。', noneList: ['充電専用のケーブルでは出ません。データ通信のできるケーブルを使います', 'Mac では、アクセサリの接続を許可します'], again: 'もう一度', all: 'すべて表示',
+    allNote: 'それでも出ないときは「すべて表示」を押します。一覧を出したままケーブルを抜き、消えた名前が本体です。つなぎ直して、それを選んでください。',
     busy: '本体に接続できません', busyText: 'ほかのタブやソフトが本体を使っています。閉じてから、やり直してください。',
     look: '本体を確かめています', lookText: '本体を一度再起動して、名前を読んでいます。まだ何も書き込みません。',
     right: 'この本体で合っていますか？', now: 'いま入っているソフト', kit: 'SwitchBot 用のソフト（名前は読めませんでした）', other: '新品、または別のソフト', silent: '読めませんでした（つないだ本体が1台だけなら、進めて大丈夫です）',
@@ -21,7 +21,7 @@ const T = {
     starting: '本体を起動しています', done: '書き込みました', runs: '本体が動き出しました。このページは閉じて大丈夫です。', address: '画面を開く', wifi: '初めての場合は、次に Wi-Fi につなぎます。', wifiLink: 'Wi-Fi のつなぎ方',
     next: '書き込みました。次は Wi-Fi につなぎます', nextSteps: (name, pass) => [pass ? `スマホの Wi-Fi の設定で <b>m5-switchbot-kit</b> を選び、パスワード <b>${pass}</b> を入れる` : '本体に表示されるパスワードを見る', ...(pass ? [] : ['スマホの Wi-Fi の設定で <b>m5-switchbot-kit</b> を選び、そのパスワードを入れる']), '出てきた画面で、家の Wi-Fi を入力する（出るまで少しかかることがあります）', `スマホを家の Wi-Fi に戻し、<b>http://${name}/</b> を開く`], nextNote: '終わるまで、このページを開いたままにしておくと安心です。',
     replug: '書き込みは終わりました。本体が動き出さないときは、USB ケーブルを一度抜いて、つなぎ直してください。',
-    failed: '書き込めませんでした', failedText: 'USB ケーブルをつなぎ直して、もう一度試してください。', board: 'このボードには対応していません。', load: 'ファイルを読み込めませんでした。インターネットの接続を確かめてください。', init: '本体を書き込める状態にできませんでした。ケーブルをつなぎ直してください。ATOMS3R では、側面のボタンを約2秒、緑のランプがつくまで押してから、やり直してください。',
+    failed: '書き込めませんでした', failedText: 'USB ケーブルをつなぎ直して、もう一度試してください。', board: 'この本体には対応していません。', load: 'ファイルを読み込めませんでした。インターネットの接続を確かめてください。', init: '本体を書き込める状態にできませんでした。ケーブルをつなぎ直して、もう一度試してください。それでもだめなとき、ATOMS3R では、つないだまま側面のボタンを約2秒、緑のランプがつくまで押してから、やり直してください。',
     close: '閉じる',
   },
   en: {
@@ -30,7 +30,7 @@ const T = {
     pick: n => `Install on ${n}`, steps: n => ['Press “Open the list of devices” below', `In the list, pick <b>${n}</b> and press “Connect”`], open: 'Open the list of devices', stop: 'Cancel',
     pickNote: 'Nothing is written yet. If there is only one item, pick it, even if the name is different or it says “Paired”. The next step checks that it is the right device.',
     none: 'No device was picked', noneText: 'If your device was not in the list, check these:', noneList: ['Cables that only charge do not work', 'On a Mac, did you allow the accessory to connect?'], again: 'Try again', all: 'Show all',
-    allNote: 'Still missing? Press “Show all” and pick the name that disappears when you unplug the cable.',
+    allNote: 'Still missing? Press “Show all”. The name that disappears from the list when you unplug the cable is your device. Plug it in again and pick it.',
     busy: 'Cannot connect to the device', busyText: 'Another tab or program is using it. Close it and try again.',
     look: 'Checking the device', lookText: 'It restarts once, so that we can read its name. Nothing is written yet.',
     right: 'Is this the right device?', now: 'Installed now', kit: 'Software for SwitchBot (could not read the name)', other: 'New device, or other software', silent: 'Could not read it (safe to continue if only this device is plugged in)',
@@ -40,7 +40,7 @@ const T = {
     starting: 'Starting the device', done: 'Installed', runs: 'The device has started. You can close this page.', address: 'Open its page', wifi: 'First time? Next, set up the Wi-Fi.', wifiLink: 'How to set it up',
     next: 'Installed. Next, set up the Wi-Fi', nextSteps: (name, pass) => [pass ? `In the Wi-Fi settings of your phone, pick <b>m5-switchbot-kit</b> and enter the password <b>${pass}</b>` : 'Look at the password that the device shows', ...(pass ? [] : ['In the Wi-Fi settings of your phone, pick <b>m5-switchbot-kit</b> and enter that password']), 'On the page that opens, enter your home Wi-Fi (it can take a moment to open)', `Go back to your home Wi-Fi with your phone and open <b>http://${name}/</b>`], nextNote: 'It is best to leave this page open until you are done.',
     replug: 'The installation is finished. If the device does not start, unplug the cable and plug it in again.',
-    failed: 'The installation failed', failedText: 'Unplug the cable, plug it in again and retry.', board: 'This board is not supported.', load: 'Could not load the files. Check your internet connection.', init: 'The device is not ready to be written. Unplug the cable and plug it in again. With the ATOMS3R, hold the button on its side for about 2 seconds, until the green light comes on, and retry.',
+    failed: 'The installation failed', failedText: 'Unplug the cable, plug it in again and retry.', board: 'This board is not supported.', load: 'Could not load the files. Check your internet connection.', init: 'The device is not ready to be written. Unplug the cable, plug it in again and retry. If that does not help with an ATOMS3R, leave it plugged in, hold the button on its side for about 2 seconds, until the green light comes on, and retry.',
     close: 'Close',
   },
 };
@@ -51,7 +51,8 @@ const DEV = {
   'esp32-devkit': { name: 'ESP32', chip: 'esp32', shown: 'CP2102 USB to UART Bridge', usb: [0x10c4, 0x1a86, 0x0403, 0x067b] },
 };
 const README = { ja: 'https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方', en: 'https://github.com/Harusame64/m5-switchbot-kit#start' };
-const L = T[document.documentElement.lang];
+// From the address: a translation by the browser changes the lang of the page
+const lang = location.pathname.includes('/ja/') ? 'ja' : 'en', L = T[lang];
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Shows a step and gives the name of the button that was pressed. `stop` is also what the Esc key means; without it Esc does nothing
@@ -133,8 +134,9 @@ const write = async (port, dev, erase) => {
     const state = w._installState?.state;
     if (/^(finished|error)$/.test(state)) return;
     e.preventDefault();
-    // While preparing it only loads the files
-    w._installState = { state: 'error', message: String(e.reason?.message || e.reason), details: state == 'preparing' ? { error: 'failed_firmware_download' } : {} };
+    const message = String(e.reason?.message || e.reason);
+    // While preparing it loads the files, but the cable can be pulled then, too
+    w._installState = { state: 'error', message, details: state == 'preparing' && /fetch|download|network/i.test(message) ? { error: 'failed_firmware_download' } : {} };
   };
   delete window.esploader; // the one of the time before
   addEventListener('unhandledrejection', lost);
@@ -172,6 +174,8 @@ const pick = async dev => {
   }
 };
 
+// The last try could not make the device ready. The person may have done it with the button, and a restart would undo that
+let byHand;
 const install = async dev => {
   const want = DEV[dev], port = await pick(dev);
   if (!port) return;
@@ -179,7 +183,9 @@ const install = async dev => {
   try {
     show(L.look, `${leds}<p>${L.lookText}</p>`);
     // Our program says its name at once, older versions after about 10 s, others never
-    const is = await listen(port, 16000, (is, ms) => is.name || is.chip && is.chip != want.chip || !is.kit && ms > 4000);
+    const is = byHand == dev ? {} : await listen(port, 16000, (is, ms) => is.name || is.chip && is.chip != want.chip && ms > 3000 || !is.kit && ms > 4000);
+    byHand = null;
+    if (!port.readable) { await show(L.failed, `<p>${L.failedText}</p>`, { stop: L.close }); return }
     if (is.chip && is.chip != want.chip) {
       const real = DEV[is.on]?.name || (is.chip == 's3' ? 'ESP32-S3' : 'ESP32');
       await show(L.wrong, `<p>${L.wrongText(real, want.name)}</p>`, { stop: L.close });
@@ -191,6 +197,7 @@ const install = async dev => {
     writing = true;
     const bad = await write(port, dev, erase);
     if (bad) {
+      if (bad.why == 'init') byHand = dev;
       writing = false;
       await show(L.failed, `<p>${L[bad.why]}</p><p><small>${esc(bad.text)}</small></p>`, { stop: L.close });
       return;
@@ -200,7 +207,7 @@ const install = async dev => {
     writing = false;
     // A board without LEDs and display cannot show the password itself
     if (now.setup) await show(L.next, `<ol>${L.nextSteps(now.name || 'switchbot.local', dev == 'esp32-devkit' && now.setup).map(t => `<li>${t}</li>`).join('')}</ol><p><small>${L.nextNote}</small></p>`, { stop: L.close });
-    else await show(L.done, `<p>${now.kit ? L.runs : L.replug}</p>${now.address ? `<p><a href="http://${now.address}/" target="_blank" rel="noopener">${L.address}: ${now.address}</a></p>` : `<p>${L.wifi}<br><a href="${README[document.documentElement.lang]}" target="_blank" rel="noopener">${L.wifiLink}</a></p>`}`, { stop: L.close });
+    else await show(L.done, `<p>${now.kit ? L.runs : L.replug}</p>${now.address ? `<p><a href="http://${now.address}/" target="_blank" rel="noopener">${L.address}: ${now.address}</a></p>` : `<p>${L.wifi}<br><a href="${README[lang]}" target="_blank" rel="noopener">${L.wifiLink}</a></p>`}`, { stop: L.close });
   } finally { writing = false; await port.close().catch(() => {}) }
 };
 box.addEventListener('change', e => { if (e.target.id == 'er') { $('kp').textContent = e.target.checked ? L.eraseNote : L.keeps; $('kp').classList.toggle('bad', e.target.checked) } });
