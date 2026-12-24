@@ -106,7 +106,7 @@ fn sample(x: i32, y: i32, color: impl Fn(usize, usize) -> u32) -> u32 {
     }
     // Parts of 256. Red and blue are worked out together: what is between them is room enough
     let both = (u * v) >> 8;
-    let parts = [(color(i, j), 256 - u - v + both), (color(i + 1, j), u - both), (color(i, j + 1), v - both), (color(i + 1, j + 1), both)];
+    let parts = [(color(i, j), 256 + both - u - v), (color(i + 1, j), u - both), (color(i, j + 1), v - both), (color(i + 1, j + 1), both)];
     let (mut rb, mut g) = (0, 0);
     for (c, part) in parts {
         rb += (c & 0xFF_00FF) * part;

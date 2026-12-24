@@ -228,8 +228,8 @@ impl Stage {
             Look::Game => 1,
             Look::Rabbits if on => 33,
             Look::Train if on => 1,
-            Look::Room | Look::Tank | Look::Train | Look::Rabbits => 66,
-            Look::Anime => 1,
+            _ => 66,
+            Look::Anime if on => 1,
         };
         let ms = ms % 14_400_000 / every * every;
         let season = season.unwrap_or(Season::of(date));
