@@ -23,12 +23,14 @@ if(J.heldUnreadable)a.push(L.unread);if(J.holds.some(m=>{const d=dev(m);return!d
 if(!h.meter||!h.plug||h.error=='config')a.push(L.noset);else{if(p&&!p.ctl)a.push(L.noctl);if(quiet()>AWS_S)a.push(L.noaws(len(quiet()),L.err[h.error]))}
 if(h.ddnsOk===false&&h.ddnsAge>DDNS_S)a.push(L.noddns(len(h.ddnsAge)));return a};
 // Settings. U holds what was typed and not saved yet
-const it=k=>items?.find(i=>i.key==k),val=k=>U[k]??it(k)?.value??'';
+const it=k=>items?.find(i=>i.key==k),val=k=>U[k]??(it(k)&&lost(it(k))?it(k).default:it(k)?.value??'');
 const field=k=>{const i=it(k),[t,n]=L.set[k];if(!i)return'';let f;
 if(i.pick){const v=val(k),ds=J.devices.filter(d=>i.pick=='plug'?d.ctl:d.temp!=null).sort((a,b)=>a.mac<b.mac?-1:1);f=`<select id="i-${k}" data-k="${k}"><option value="">${i.value?L.reset:L.pick}</option>${ds.map(d=>`<option value="${d.mac}"${d.mac==v?' selected':''}>${esc(d.name||(lang=='ja'?d.model+' …':'…')+d.mac.slice(-4))}（${d.temp!=null?d.temp.toFixed(1)+'℃':d.on?L.on:L.off}）</option>`).join('')}${v&&!ds.some(d=>d.mac==v)?`<option value="${esc(v)}" selected>…${esc(v.slice(-4))}（${L.lost}）</option>`:''}</select>`}
 else f=`<input id="i-${k}" data-k="${k}" maxlength="${i.max}" autocapitalize="none" autocomplete="off" spellcheck="false" value="${esc(val(k))}"${i.secret?` type="password" placeholder="${i.set?L.saved:L.none}"`:''}>`;
 return`<label>${t}${k=='host'?`<span class="pre">http://${f}.local</span>`:f}${n?`<p class="sub">${n}</p>`:''}</label>`};
-const changed=()=>items.filter(i=>U[i.key]!=null&&(i.secret?U[i.key]!=='':U[i.key]!==i.value));
+// After a save that was cut short the stored address is empty and nothing is sent. The field shows the default then, and entering the token brings it back
+const lost=i=>i.key=='url'&&i.default&&!i.value;
+const changed=()=>items.filter(i=>U[i.key]!=null&&(i.secret?U[i.key]!=='':U[i.key]!==i.value)||lost(i)&&U.token);
 const unit=()=>{const n=val('night'),[a,b]=!n||n=='off'?[]:n.split('-'),h=H();
 return`<div class="fm u"><div><div><b>${L.lng}</b>${seg('lang',[['ja','日本語'],['en','English']],lang)}</div><div><b>${L.look}</b>${seg('look',['','light','dark'].map((k,i)=>[k,L.looks[i]]),theme)}</div>
 <div class="box" style="margin:0;padding:16px;display:grid;gap:16px"><h3>${L.link}</h3>${['url','token','meter','plug','ddns','ddns_token'].map(field).join('')}<h3>${L.me}</h3>${field('host')}
@@ -59,7 +61,7 @@ let due;const loop=async()=>{clearTimeout(due);if(!document.hidden&&!booting)try
 document.addEventListener('visibilitychange',()=>document.hidden||loop());
 document.addEventListener('input',async e=>{const t=e.target;if(t.dataset.k)U[t.dataset.k]=t.value;if(t.id=='na'||t.id=='nb')U.night=$('na').value+'-'+$('nb').value;if(t.id=='cn'){U.night=t.checked?'22:00-07:00':'off';draw(1)}
 if(t.id=='hm'){t.disabled=true;await send('/api/home',`value=${+t.checked}`);delete drawn.cards;loop()}});
-const reboot=async()=>{const b=changed().map(i=>`${i.key}=${U[i.key]}`).join('\n');if(!b)return toast(L.nochg);const h=U.host&&U.host!=it('host').value?U.host:'';if(!await send('/api/settings',b))return;booting=1;draw(1);
+const reboot=async()=>{const b=changed().map(i=>`${i.key}=${val(i.key)}`).join('\n');if(!b)return toast(L.nochg);const h=U.host&&U.host!=it('host').value?U.host:'';if(!await send('/api/settings',b))return;booting=1;draw(1);
 setTimeout(()=>{if(h&&location.hostname.endsWith('.local'))location.host=h+'.local';else{booting=0;items=null;U={};loop()}},20000)};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
 if(d.lang){keep('lang',lang=d.lang);draw(1)}else if(d.look!=null){keep('look',theme=d.look);look();draw(1)}else if(d.sub){subtab=d.sub;draw(1);load()}else if(d.led)send('/api/art','art='+d.led).then(load);else if(b.id=='cs')reboot()});

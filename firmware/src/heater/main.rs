@@ -36,7 +36,7 @@ static APP: App = App {
     handlers: state::HANDLERS,
     task: Some(Task { run, stack: 12 * 1024 }),
     settings: &SETTINGS,
-    idle: Some(sbl_base::Idle { every_ms: 60, paint: state::picture }),
+    idle: Some(sbl_base::Idle { every_ms: 60, paint: state::picture, view: None }),
     button: None,
     moved: None,
     choose: None,

@@ -1,5 +1,6 @@
 //! What differs between the devices we run on: which pin is what. Chosen by the chip we are built for.
 //! - ESP32: ATOM Matrix. 25 RGB LEDs; the acceleration sensor is an MPU6886 or a BMI270
+//! - ESP32 with SBL_BOARD=devkit: any other board. Only the BOOT button; no LEDs and no sensor
 //! - ESP32-S3: ATOMS3R. A display in place of the LEDs; the sensor is a BMI270
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -32,14 +33,17 @@ impl Board {
     /// `sensor`: the app wants to know about movements. The bus is opened only if somebody uses it; without it we go on
     pub fn take(sensor: bool) -> anyhow::Result<Self> {
         let p = Peripherals::take()?;
-        #[cfg(esp32)]
+        #[cfg(devkit)]
+        let (button, leds, sda, scl): (_, _, AnyIOPin, AnyIOPin) = (p.pins.gpio0, None, p.pins.gpio25.into(), p.pins.gpio21.into());
+        #[cfg(all(esp32, not(devkit)))]
         let (button, leds, sda, scl): (_, _, AnyIOPin, AnyIOPin) = (p.pins.gpio39, Some(p.pins.gpio27.into()), p.pins.gpio25.into(), p.pins.gpio21.into());
         #[cfg(esp32s3)]
         let (button, leds, sda, scl): (_, _, AnyIOPin, AnyIOPin) = (p.pins.gpio41, None, p.pins.gpio45.into(), p.pins.gpio0.into());
-        let button = PinDriver::input(button, Pull::Floating)?;
+        // The ATOMs and most boards have a resistor there. Without one, a button of its own accord would switch plugs
+        let button = PinDriver::input(button, if cfg!(devkit) { Pull::Up } else { Pull::Floating })?;
         let held = button.is_low();
         let open = || I2cDriver::new(p.i2c0, sda, scl, &I2cConfig::new().baudrate(400.kHz().into()));
-        let bus = (sensor || cfg!(esp32s3)).then(open).transpose().unwrap_or_else(|e| {
+        let bus = (sensor && !cfg!(devkit) || cfg!(esp32s3)).then(open).transpose().unwrap_or_else(|e| {
             warn!("the internal I2C is unavailable: {e}");
             None
         });

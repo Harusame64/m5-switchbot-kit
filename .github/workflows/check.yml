@@ -1,0 +1,47 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # The parts without hardware
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: cargo +stable test --locked --workspace
+      - run: cargo +stable clippy --locked --workspace --all-targets
+
+  firmware:
+    # Slow, so only when started by hand (Actions, Check, Run workflow)
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        board: ["", s3r, devkit]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo install espup ldproxy --locked
+          espup install --targets esp32,esp32s3
+      - name: Build
+        env:
+          SBL_ENV: release.env
+          SBL_BOARD: ${{ matrix.board }}
+        run: ./build.sh

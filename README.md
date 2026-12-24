@@ -5,6 +5,8 @@
 **Automations for SwitchBot devices on one small M5Stack device, without a cloud and without a PC.** It reads SwitchBot
 thermometers and sensors over Bluetooth, operates Plug Minis and Bots, and is set up on a web page in your home network.
 
+![The web page: devices, automations, and editing one](docs/images/page-en.png)
+
 This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 
 > **Please read before you use it**
@@ -21,14 +23,17 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 - **It is careful.** A timed ON is always turned OFF again, also after a power cut. It does not switch back and forth near a
   limit. What a person switched by hand has priority.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the network.
-- **Small pictures** on the LEDs or the display show what is going on.
+- **Small pictures** on the LEDs or the display show what is going on. The display has scenes that follow the season:
+
+  ![The room and the game in spring, summer, autumn and winter](docs/images/seasons.gif)
+
 - **The web page** is in English and Japanese, and made for phones.
 
 ## What you need
 
 | | |
 |---|---|
-| The device | M5Stack **ATOM Matrix**, or **ATOMS3R** (with a display) |
+| The device | M5Stack **ATOM Matrix**, or **ATOMS3R** (with a display). You have another ESP32 board? [See below](#other-esp32-boards) |
 | To read | SwitchBot Meter, Meter Plus, Outdoor Meter, Contact Sensor |
 | To operate | SwitchBot Plug Mini (Japan and US versions), Bot in press mode |
 | For building | Linux, or Windows with WSL. macOS is not tested yet. There are no finished files to download yet |
@@ -51,6 +56,17 @@ On the device itself:
 | Shake it back and forth three times | Goes to the next plug or Bot. Press the button to operate it |
 | Hold the button for a second | Shows the address of the web page |
 
+## Other ESP32 boards
+
+There is a build for common boards with the original ESP32 and 4 MB of flash (`SBL_BOARD=devkit`). It uses only the BOOT button
+(GPIO0), and everything else happens on the web page. We do not own such a board: we have only run this build on an ATOM Matrix.
+**If you try it, please tell us in an issue whether it worked, and on which board.**
+
+Without LEDs, the password for the first setup is shown only on the serial port:
+[how to read it](docs/customizing.md#boards-without-leds).
+
+Other chips need changes: [another board](docs/customizing.md#another-board). The ESP32-S2 cannot be used, because it has no Bluetooth.
+
 ## Change it
 
 - [Architecture](docs/architecture.md): how the software is built
@@ -63,5 +79,6 @@ a device that does what a server says. The server is not part of this repository
 
 [MIT](LICENSE). The file `firmware/src/bmi270/init.bin` is from Bosch Sensortec and has [its own license](firmware/src/bmi270/LICENSE)
 (BSD-3-Clause).
+The firmware contains more software of others: [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
 SwitchBot and M5Stack are trademarks of their owners.

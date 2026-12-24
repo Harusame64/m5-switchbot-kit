@@ -138,8 +138,12 @@ fn run(
     let mut woke: Option<u32> = None;
     let mut touched = sys::uptime_ms(); // the same, but the start counts too
     let mut lit = None; // when the idle picture was last not all black
+    let mut picture = Picture::default(); // the idle picture sent last
+    let mut spent = Duration::ZERO; // on the last round. Drawing a view takes about half a tick
     loop {
-        std::thread::sleep(Duration::from_millis(TICK_MS));
+        // Always rests a little, so that others get their turn
+        std::thread::sleep(Duration::from_millis(TICK_MS).saturating_sub(spent).max(Duration::from_millis(10)));
+        let began = std::time::Instant::now();
         tick = tick.wrapping_add(1);
         if tick.is_multiple_of(64) {
             sys::note_stack(sys::UI);
@@ -221,22 +225,31 @@ fn run(
             let text = [0, 0, if dot > 0 { 0x04 } else { 0 }, 0, 0];
             leds.show(led::Frame { text, ..Default::default() }, RED);
             leds.display(&Scene::Offline);
-        } else if let Some(idle) = idle.filter(|i| tick.is_multiple_of((i.every_ms / TICK_MS as u32).max(1))) {
+        } else if let Some(idle) = idle {
             let dark = night.is_some_and(|(start, end)| {
                 let awake = woke.is_some_and(|at| ms.wrapping_sub(at) < WAKE_MS);
                 let minute = sys::local_time().map(|t| t.minute_of_day());
                 !awake && minute.is_some_and(|m| in_window(m, start, end))
             });
-            let picture = if dark { Picture::default() } else { (idle.paint)(ms) };
-            leds.show_picture(&picture);
-            if picture != Picture::default() {
-                lit = Some(ms);
-            }
             let resting = rest.is_some_and(|after| ms.wrapping_sub(touched) >= after);
-            leds.display(&if dark || resting || lit.is_none_or(|at| ms.wrapping_sub(at) > BLACK_MS) { Scene::Off } else { Scene::Picture(&picture) });
+            if tick.is_multiple_of((idle.every_ms / TICK_MS as u32).max(1)) {
+                picture = if dark { Picture::default() } else { (idle.paint)(ms) };
+                leds.show_picture(&picture);
+                if picture != Picture::default() {
+                    lit = Some(ms);
+                }
+            }
+            let view = idle.view.filter(|_| leds.lcd.is_some() && !dark && !resting).and_then(|f| f(ms));
+            leds.display(&match &view {
+                _ if dark || resting => Scene::Off,
+                Some(v) => Scene::View(*v),
+                None if lit.is_none_or(|at| ms.wrapping_sub(at) > BLACK_MS) => Scene::Off,
+                None => Scene::Picture(&picture),
+            });
         } else if idle.is_none() {
             leds.display(&Scene::Off);
         }
+        spent = began.elapsed();
     }
 }
 

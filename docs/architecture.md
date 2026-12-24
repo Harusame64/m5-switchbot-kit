@@ -88,7 +88,7 @@ clock has been set over the network. The time zone is fixed to Japan (`set_japan
 
 | Thread | What it does | Stack |
 |---|---|---|
-| main | Starts everything, then looks after Wi-Fi | 8 KB |
+| main | Starts everything, then looks after Wi-Fi | 10 KB |
 | `ble` | Repeats: receive for 2 seconds, call `App::decide`, send at most one command | 7 KB |
 | HTTP server | The web page and `/api/...` | 7 KB |
 | `ui` | Button, LEDs, display and motion sensor. Calls `App::idle`, `button` and `moved` | small |
@@ -182,7 +182,7 @@ Settings survive a restart in NVS, a small key-value store in flash memory. All 
 | base | `names`, `choice`, `botkey`, `wifi` | Names of devices, what may be operated, the password of a Bot, Wi-Fi |
 | base | `held` | The plugs that the base must turn OFF |
 | base | `s.` + name | The settings of the base and of the app |
-| base | `art` | The LED picture that was chosen |
+| base | `art`, `look` | The pictures that were chosen, for the LEDs and for the display |
 | KIT | `rows`, `runs` | The automations, and their state (`rule` is from an old version) |
 
 An app stores its own values with `Store::save_blob` and reads them with `Store::blob`. After an update, your code will read

@@ -290,7 +290,7 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
     }
     if let Some((id, name)) = crate::lcd::FOUND.get() {
         let lit = crate::lcd::LIT.load(std::sync::atomic::Ordering::Relaxed);
-        write!(line, r#","display":"{name} {id:08x}","displayOn":{lit}"#)?;
+        write!(line, r#","display":"{name} {id:08x}","displayOn":{lit},"drawUs":{}"#, crate::lcd::TOOK_US.load(std::sync::atomic::Ordering::Relaxed))?;
     }
     if let Some(t) = sys::local_time() {
         write!(line, r#","time":"{t}""#)?;

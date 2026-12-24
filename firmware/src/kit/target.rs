@@ -75,6 +75,12 @@ pub fn button() {
     }
 }
 
+/// Whether the button operates the main plug now, picked or not
+pub fn shows_main() -> bool {
+    let i = picked().map_or(0, |p| p.i);
+    i == 0 && all().next().is_none_or(|c| !c.bot)
+}
+
 /// None if nothing is picked
 pub fn picture() -> Option<Picture> {
     let p = picked()?;

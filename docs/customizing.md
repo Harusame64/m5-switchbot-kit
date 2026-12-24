@@ -48,6 +48,7 @@ If `SBL_PLUGS` is missing, no plug can be operated. If the file is missing, the 
 |---|---|---|
 | ATOM Matrix | `./build.sh` | `wsl bash ./build.sh` |
 | ATOMS3R | `SBL_BOARD=s3r ./build.sh` | `wsl env SBL_BOARD=s3r bash ./build.sh` |
+| Another board with an ESP32 | `SBL_BOARD=devkit ./build.sh` | `wsl env SBL_BOARD=devkit bash ./build.sh` |
 
 **3. Flash.** Connect the device over USB.
 
@@ -55,12 +56,40 @@ If `SBL_PLUGS` is missing, no plug can be operated. If the file is missing, the 
 cd firmware
 espflash flash --partition-table partitions.csv target/sbl-firmware.elf        # ATOM Matrix
 espflash flash --partition-table partitions.csv target/sbl-firmware-s3r.elf    # ATOMS3R
+espflash flash --partition-table partitions.csv target/sbl-firmware-devkit.elf # another board with an ESP32
 ```
 
 Flashing keeps your settings, names and automations.
 
 **4. Connect it to your Wi-Fi.** A new device opens its own Wi-Fi network, `switchbot-local`. It shows the password on its LEDs
 or display. Join this network with your phone and enter your home Wi-Fi. Then open <http://switchbot.local/>.
+
+### Boards without LEDs
+
+A board built with `SBL_BOARD=devkit` cannot show the password of its Wi-Fi network. It writes the password to the serial port. Run
+`espflash monitor` and restart the board (button EN or RST). Look for this line:
+
+```
+setup mode: join Wi-Fi 'switchbot-local' with password ... and open http://.../
+```
+
+### Files to give away
+
+`release.env` holds no private settings. Build with it for each device, and then pack the files:
+
+```sh
+SBL_ENV=release.env ./build.sh                    # and again with SBL_BOARD=s3r and SBL_BOARD=devkit
+tools/release.sh                                  # on Windows in Git Bash, not in WSL
+```
+
+This makes one file per device in `dist/`. It stops if it finds a folder name of your computer or a value of your `.env` files in them.
+Flash such a file to address 0. **This erases the settings of the device:**
+
+```sh
+espflash write-bin 0x0 switchbot-local-atom-matrix.bin
+```
+
+If you change the dependencies, make `THIRD-PARTY-LICENSES.txt` again with `tools/licenses.sh`.
 
 ## Check a change
 
@@ -114,6 +143,23 @@ way is to copy what an existing picture does, for example `Digit`:
 2. Add its preview to `firmware/src/ui_web/led.js`, and its name and description to `gallery.js`.
 
 No color value may be above `MAX` (20 of 255). Otherwise the device gets hot when all LEDs are on.
+
+### A new picture for the display
+
+The scenes of the ATOMS3R (room, game, anime) are in `screen/src/look.rs` and `anime.rs`. They are drawn anew for every frame, from the
+time, the temperature and the state of the plug. You can see them without a device. This writes a picture file for each scene to the
+folder `shots`:
+
+```sh
+mkdir shots
+SBL_SHOTS=$PWD/shots cargo test --release -p sbl-screen
+```
+
+1. Add it to `Look` in `core/src/screen.rs`: with the next free number, in `ALL` and in `name`.
+2. Draw it in `screen/src/look.rs`.
+3. Add its name to the page: `firmware/src/kit/page.js` and `text.js`.
+
+The time for one frame is `drawUs` in `/api/status`. Our scenes need about 40 ms.
 
 ## A new condition
 
@@ -247,6 +293,6 @@ Perhaps you do not need to change the firmware at all.
 ## Another board
 
 The differences between the ATOM Matrix and the ATOMS3R are in `firmware/src/board.rs` (pins) and `lcd.rs` (display). The compiler
-chooses with `cfg(esp32)` and `cfg(esp32s3)`. For a new board, add its pins there and a case in `build.sh`. It may also need its own
+chooses with `cfg(esp32)` and `cfg(esp32s3)`. `cfg(devkit)` stands for common boards with an ESP32: the BOOT button and nothing else. For a new board, add its pins there and a case in `build.sh`. It may also need its own
 `sdkconfig` file (options of ESP-IDF). The chip must have BLE. Chips with a RISC-V
 processor (such as the ESP32-C3) also need another compiler target in `build.sh`.

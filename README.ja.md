@@ -5,6 +5,8 @@
 **小さな M5Stack 1台で、SwitchBot の機器を自動で動かします。クラウドも、動かし続ける PC も要りません。**
 SwitchBot の温湿度計やセンサーを Bluetooth で読み、プラグミニやボットを動かします。設定は、家の Wi-Fi の中で開く画面で行います。
 
+![画面の例: 機器の一覧、自動化の一覧、自動化の編集](docs/images/page-ja.png)
+
 個人が作っている非公式のものです。SwitchBot 社、M5Stack 社とは関係ありません。
 
 > **使う前にお読みください**
@@ -21,14 +23,17 @@ SwitchBot の温湿度計やセンサーを Bluetooth で読み、プラグミ�
 - **安全側に動く**: 時間付きのオンは、停電の後でも必ずオフにします。しきい値の近くで、オンとオフを細かく繰り返しません。
   人が手で切り替えたときは、それを優先します
 - **インターネットが無くても動く**: Wi-Fi が切れても自動化は続きます。ネットワークから受け取るのは時刻だけです
-- **LED や液晶の小さな絵**で、いまの様子が分かります
+- **LED や液晶の小さな絵**で、いまの様子が分かります。液晶では、部屋やゲームの絵が季節で変わります
+
+  ![春夏秋冬の部屋とゲーム](docs/images/seasons.gif)
+
 - **画面は日本語と英語**。スマホ向けに作っています
 
 ## 要る物
 
 | | |
 |---|---|
-| 本体 | M5Stack の **ATOM Matrix** か **ATOMS3R**（液晶付き） |
+| 本体 | M5Stack の **ATOM Matrix** か **ATOMS3R**（液晶付き）。ほかの ESP32 のボードは[下に](#ほかの-esp32-のボード) |
 | 読める機器 | SwitchBot の温湿度計、温湿度計プラス、防水温湿度計、開閉センサー |
 | 動かせる機器 | SwitchBot のプラグミニ（日本版・米国版）、ボット（押すモード） |
 | ビルドの環境 | Linux か、Windows の WSL。macOS は未確認です。書き込むだけのファイルは、まだ配っていません |
@@ -52,6 +57,16 @@ SwitchBot の温湿度計やセンサーを Bluetooth で読み、プラグミ�
 
 2台以上使うときは、**1つのプラグを1台だけに受け持たせてください**。本体の名前（`http://名前.local/`）は設定で変えられます。
 
+## ほかの ESP32 のボード
+
+初代 ESP32（フラッシュ 4 MB）の一般的なボード向けのビルドもあります（`SBL_BOARD=devkit`）。使うのは BOOT ボタン（GPIO0）だけで、
+ほかの操作はすべて画面で行います。手元にそういうボードが無く、ATOM Matrix に書き込んで動かしただけです。
+**試した方は、動いたかどうかとボードの名前を Issue で教えてください。**
+
+LED が無いので、初期設定のパスワードは USB のシリアル出力にだけ出ます（[読み方](docs/customizing.md#boards-without-leds)、英語）。
+
+ほかのチップでは[変更が要ります](docs/customizing.md#another-board)（英語）。ESP32-S2 は Bluetooth が無いので使えません。
+
 ## 自分用に変える
 
 文書は英語です。
@@ -65,5 +80,6 @@ SwitchBot の温湿度計やセンサーを Bluetooth で読み、プラグミ�
 ## ライセンス
 
 [MIT](LICENSE)。`firmware/src/bmi270/init.bin` は Bosch Sensortec の物で、[別のライセンス](firmware/src/bmi270/LICENSE)（BSD-3-Clause）です。
+ファームウェアに入るほかの部品のライセンスは [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) にあります。
 
 SwitchBot、M5Stack は各社の商標です。

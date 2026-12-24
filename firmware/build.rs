@@ -27,6 +27,13 @@ fn main() {
         std::fs::write(out_dir.join(name), bytes).unwrap();
     }
 
+    // See src/board.rs. ESP32 boards other than the ATOM Matrix
+    println!("cargo:rerun-if-env-changed=SBL_BOARD");
+    println!("cargo:rustc-check-cfg=cfg(devkit)");
+    if std::env::var("SBL_BOARD").is_ok_and(|b| b == "devkit") {
+        println!("cargo:rustc-cfg=devkit");
+    }
+
     println!("cargo:rerun-if-changed=src/ui_web");
     println!("cargo:rerun-if-changed=src/kit");
     println!("cargo:rerun-if-changed=src/heater/page.html");

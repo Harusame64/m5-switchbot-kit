@@ -12,9 +12,169 @@ pub enum Scene<'a> {
     Offline,
     /// The idle picture of the app, as on the 25 LEDs
     Picture(&'a crate::art::Picture),
+    /// A picture made for the display
+    View(View),
     /// Nothing for a while, so the light behind the display goes off. Not the same as a black picture:
     /// some of the pictures blink
     Off,
+}
+
+/// The pictures made for the display
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Look {
+    Room = 0,
+    Game = 1,
+    Anime = 2,
+    /// The room, always in this season
+    Spring = 3,
+    Summer = 4,
+    Autumn = 5,
+    Winter = 6,
+}
+
+impl Look {
+    pub const ALL: [Look; 7] = [Look::Room, Look::Game, Look::Anime, Look::Spring, Look::Summer, Look::Autumn, Look::Winter];
+    pub fn name(self) -> &'static str {
+        match self {
+            Look::Room => "room",
+            Look::Game => "game",
+            Look::Anime => "anime",
+            Look::Spring => "spring",
+            Look::Summer => "summer",
+            Look::Autumn => "autumn",
+            Look::Winter => "winter",
+        }
+    }
+    /// None: the room goes with the date, or it is not the room
+    fn season(self) -> Option<Season> {
+        match self {
+            Look::Spring => Some(Season::Spring),
+            Look::Summer => Some(Season::Summer),
+            Look::Autumn => Some(Season::Autumn),
+            Look::Winter => Some(Season::Winter),
+            Look::Room | Look::Game | Look::Anime => None,
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.name() == s)
+    }
+    pub fn from_code(c: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| *l as u8 == c)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Season {
+    Spring,
+    Summer,
+    Autumn,
+    Winter,
+}
+
+impl Season {
+    pub const ALL: [Season; 4] = [Season::Spring, Season::Summer, Season::Autumn, Season::Winter];
+
+    /// In Japan, by the month and the day. Spring if not known yet
+    pub fn of(date: Option<(u8, u8)>) -> Self {
+        match date.map(|d| d.0) {
+            Some(6..=8) => Season::Summer,
+            Some(9..=11) => Season::Autumn,
+            Some(12 | 1 | 2) => Season::Winter,
+            _ => Season::Spring,
+        }
+    }
+}
+
+/// Days with something more in the picture
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Feast {
+    Christmas,
+    NewYear,
+}
+
+impl Feast {
+    /// By the month and the day
+    pub fn of(date: Option<(u8, u8)>) -> Option<Self> {
+        match date? {
+            (12, 24 | 25) => Some(Feast::Christmas),
+            (1, 1..=7) => Some(Feast::NewYear),
+            _ => None,
+        }
+    }
+}
+
+/// What a [`Look`] shows at one moment
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct View {
+    pub look: Look,
+    /// Goes on all the time (ms), for what moves
+    pub ms: u32,
+    pub on: bool,
+    /// How long it has been ON or OFF (ms), up to [`SETTLED_MS`]. That long if it was so from the start
+    pub since: u32,
+    /// How far the runner of the game has come (dots)
+    pub far: u32,
+    /// 0.1 degrees. None: not known
+    pub deci_c: Option<i16>,
+    /// Of the day. None: not known
+    pub minute: Option<u16>,
+    pub season: Season,
+    /// Only in winter
+    pub feast: Option<Feast>,
+}
+
+pub const SETTLED_MS: u32 = 1_000;
+
+/// Keeps what a [`View`] needs from one to the next
+#[derive(Debug)]
+pub struct Stage {
+    on: Option<bool>,
+    /// When it was last turned ON or OFF (ms)
+    turned: Option<u32>,
+    last: u32,
+    /// In 1/1000 dots
+    far: u64,
+}
+
+impl Stage {
+    /// Dots a second
+    const WALK: u32 = 42;
+    const RUN: u32 = 76;
+
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        Self { on: None, turned: None, last: 0, far: 0 }
+    }
+
+    pub fn view(&mut self, look: Look, ms: u32, on: bool, deci_c: Option<i16>, minute: Option<u16>, date: Option<(u8, u8)>) -> View {
+        let gap = ms.wrapping_sub(self.last);
+        if self.on.is_some_and(|was| was != on) {
+            // While it was not shown (at night) is not just now
+            self.turned = (gap < SETTLED_MS).then_some(ms);
+        }
+        self.on = Some(on);
+        // After it was not shown for a while the runner goes on from where it was
+        let step = gap.min(100);
+        self.last = ms;
+        self.far += u64::from(step * if on { Self::RUN } else { Self::WALK });
+        let since = self.turned.map_or(SETTLED_MS, |at| ms.wrapping_sub(at).min(SETTLED_MS));
+        if since == SETTLED_MS {
+            self.turned = None; // or it would come round again after 49 days
+        }
+        // Where nothing moves fast, fewer pictures do, and leave more time for the rest of the device
+        let every = match look {
+            _ if since < SETTLED_MS => 1,
+            Look::Game => 1,
+            Look::Room | Look::Spring | Look::Summer | Look::Autumn | Look::Winter => 66,
+            Look::Anime => 83,
+        };
+        let ms = ms % 14_400_000 / every * every;
+        let season = look.season().unwrap_or(Season::of(date));
+        let feast = Feast::of(date).filter(|_| season == Season::Winter);
+        // Starts anew after 3 hours or more: what is far away is drawn with less exact numbers
+        View { look, ms, on, since, far: if look == Look::Game { (self.far / 1000 % 1_000_000) as u32 } else { 0 }, deci_c, minute, season, feast }
+    }
 }
 
 /// The setting `screen`: the minutes (1-60) without a touch after which the display goes off, in ms.
@@ -31,7 +191,7 @@ pub fn parse_rest(s: &str) -> Option<Option<u32>> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_rest;
+    use super::{parse_rest, Feast, Look, Season, Stage, SETTLED_MS};
 
     #[test]
     fn minutes_until_the_display_rests() {
@@ -42,5 +202,59 @@ mod tests {
         for bad in ["", "0", "61", "05", "+5", "-5", "5 ", "5m", "Off", "99999999999"] {
             assert_eq!(parse_rest(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn names_and_codes_of_the_looks() {
+        for l in Look::ALL {
+            assert_eq!(Look::from_name(l.name()), Some(l));
+            assert_eq!(Look::from_code(l as u8), Some(l));
+        }
+        assert_eq!(Look::from_name(""), None);
+        assert_eq!(Look::from_code(7), None);
+    }
+
+    #[test]
+    fn what_changes_from_one_view_to_the_next() {
+        let mut s = Stage::new();
+        let mut at = |ms, on| s.view(Look::Game, ms, on, Some(215), None, None);
+        // On from the start: nothing has just happened
+        assert_eq!(at(5_000, true).since, SETTLED_MS);
+        let far = at(5_100, true).far;
+        assert_eq!(at(5_200, true).far, far + 7);
+        let v = at(5_300, false);
+        assert_eq!((v.on, v.since), (false, 0));
+        assert_eq!(at(5_400, false).since, 100);
+        assert_eq!(at(6_300, false).since, SETTLED_MS);
+        // Turned while nothing was shown
+        assert_eq!(at(15_300, true).since, SETTLED_MS);
+        assert_eq!(at(15_350, false).since, 0);
+        // The quiet ones stay the same for a moment
+        let mut s = Stage::new();
+        let quiet: Vec<_> = (0..100).map(|i| s.view(Look::Room, i * 10, true, None, None, None)).collect();
+        assert_eq!(quiet.iter().zip(&quiet[1..]).filter(|(a, b)| a != b).count(), 15);
+        let mut s = Stage::new();
+        let mut at = |ms, on| s.view(Look::Game, ms, on, Some(215), None, None);
+        at(15_300, false);
+        // Not drawn for a long time: no leap, and it stays settled even when the clock comes round
+        let far = at(15_400, false).far;
+        assert!(at(900_000, false).far <= far + 5);
+        assert_eq!(at(5_310, false).since, SETTLED_MS);
+    }
+
+    #[test]
+    fn seasons_of_the_room() {
+        let of = |look, month: Option<u8>| Stage::new().view(look, 0, true, None, None, month.map(|m| (m, 1))).season;
+        for (month, season) in [(3, Season::Spring), (5, Season::Spring), (6, Season::Summer), (9, Season::Autumn), (11, Season::Autumn), (12, Season::Winter), (2, Season::Winter)] {
+            assert_eq!(of(Look::Room, Some(month)), season);
+            assert_eq!(of(Look::Summer, Some(month)), Season::Summer);
+        }
+        let feast = |look, date| Stage::new().view(look, 0, true, None, None, date).feast;
+        let (x, y) = (Some(Feast::Christmas), Some(Feast::NewYear));
+        let days = [(12, 23), (12, 24), (12, 25), (12, 26), (11, 24), (12, 31), (1, 1), (1, 7), (1, 8), (2, 1)];
+        assert_eq!(days.map(|d| feast(Look::Room, Some(d))), [None, x, x, None, None, None, y, y, None, None]);
+        assert_eq!((feast(Look::Room, None), feast(Look::Summer, Some((1, 1))), feast(Look::Winter, Some((1, 1)))), (None, None, y));
+        assert_eq!(of(Look::Room, None), Season::Spring);
+        assert_eq!([Look::Spring, Look::Summer, Look::Autumn, Look::Winter].map(|l| of(l, None)), Season::ALL);
     }
 }

@@ -7,6 +7,9 @@ pub static FOUND: std::sync::OnceLock<(u32, &str)> = std::sync::OnceLock::new();
 /// Whether the light behind the display is on (for checking)
 pub static LIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// How long the last picture took to draw and send, in microseconds (for checking)
+pub static TOOK_US: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 #[cfg(esp32)]
 pub enum Lcd {}
 
@@ -170,7 +173,9 @@ mod real {
             if hash == self.last || self.failed.is_some_and(|at| now.wrapping_sub(at) < RETRY_MS) {
                 return;
             }
+            let began = std::time::Instant::now();
             let done = self.draw(scene).map_err(|e| warn!("display: {e:#}")).is_ok();
+            super::TOOK_US.store(began.elapsed().as_micros() as u32, std::sync::atomic::Ordering::Relaxed);
             (self.last, self.failed) = if done { (hash, None) } else { (None, Some(now)) };
         }
 

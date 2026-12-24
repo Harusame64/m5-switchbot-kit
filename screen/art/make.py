@@ -1,0 +1,48 @@
+"""Makes ../src/anime.bin and ../src/digits.bin (needs Pillow and numpy): python make.py <Jost[wght].ttf>
+
+The pictures (base, blink, cold, sleep .png, 128x128) are our own, made with an image generator.
+The digits are drawn from the typeface Jost (SIL Open Font License 1.1, https://github.com/indestructible-type/Jost).
+"""
+import pathlib
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+here = pathlib.Path(__file__).parent
+# The part of the face that changes: left, top, right, bottom. Also in ../src/anime.rs
+FACE = (64, 50, 100, 76)
+
+
+def colors(image):
+    """256 colors, no dithering"""
+    q = image.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = np.zeros(768, np.uint8)
+    got = np.array(q.getpalette(), np.uint8)[:768]
+    pal[: len(got)] = got
+    return pal.tobytes(), np.asarray(q, np.uint8)
+
+
+pics = {n: Image.open(here / f"{n}.png").convert("RGB") for n in ("base", "blink", "cold", "sleep")}
+faces = [pics[n].crop(FACE) for n in ("blink", "cold")]
+w, h = faces[0].size
+sheet = Image.new("RGB", (128, 128 + h))
+sheet.paste(pics["base"], (0, 0))
+for i, f in enumerate(faces):
+    sheet.paste(f, (i * w, 128))
+pal, dots = colors(sheet)
+out = pal + dots[:128].tobytes() + b"".join(dots[128:, i * w : (i + 1) * w].tobytes() for i in range(2))
+pal, dots = colors(pics["sleep"])
+(here / "../src/anime.bin").write_bytes(out + pal + dots.tobytes())
+
+# Digits: for each size the width of every one, then how much each dot is covered. All cells are as large as the largest
+out = b""
+for px, chars in ((28, "0123456789-"), (16, "0123456789-.")):
+    font = ImageFont.truetype(sys.argv[1], px)
+    font.set_variation_by_axes([500])
+    wide, high = px * 3 // 4, px * 3 // 4
+    for c in chars:
+        cell = Image.new("L", (wide, high))
+        ImageDraw.Draw(cell).text((0, high - 1), c, fill=255, font=font, anchor="ls")
+        out += bytes([round(font.getlength(c))]) + cell.tobytes()
+(here / "../src/digits.bin").write_bytes(out)

@@ -1,0 +1,2 @@
+# For firmware to give away (release.env), on top of the others: no folder names of the computer it was built on
+CONFIG_APP_REPRODUCIBLE_BUILD=y

@@ -1,5 +1,8 @@
 //! Draws a scene for a display of 128x128, a band of a few lines at a time: the whole of it would take 32 KB.
 #![cfg_attr(not(test), no_std)]
+mod anime;
+mod look;
+
 use core::convert::Infallible;
 use core::fmt::Write;
 
@@ -30,7 +33,7 @@ pub fn draw<E>(scene: &Scene, band: &mut [u8; BAND_BYTES], mut send: impl FnMut(
     let _ = match scene {
         Scene::Setup(password) => write!(text, "WIFI:T:WPA;S:{SETUP_SSID};P:{password};;"),
         Scene::Address(ip) => write!(text, "http://{ip}/"),
-        Scene::Offline | Scene::Picture(_) | Scene::Off => Ok(()),
+        Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Off => Ok(()),
     };
     let qr = if text.len == 0 {
         None
@@ -66,6 +69,10 @@ fn scene_on(to: &mut Band, scene: &Scene, qr: Option<&QrCode>) -> Result<(), Inf
         Scene::Picture(p) => {
             to.clear(Rgb565::BLACK)?;
             picture(to, p)
+        }
+        Scene::View(v) => {
+            look::draw(to, v);
+            Ok(())
         }
         Scene::Off => to.clear(Rgb565::BLACK),
     }
@@ -104,10 +111,59 @@ fn picture(to: &mut Band, picture: &Picture) -> Result<(), Infallible> {
     Ok(())
 }
 
+/// The digits of a temperature: the whole degrees (up to 2; a minus sign counts as one) and the tenths.
+/// 10 stands for a dash; only dashes if it is not known or does not fit
+fn parts(deci_c: Option<i16>) -> ([Option<usize>; 2], usize) {
+    const DASH: usize = 10;
+    let Some(d) = deci_c.filter(|d| (-99..1000).contains(d)) else { return ([Some(DASH); 2], DASH) };
+    let (whole, tenth) = (usize::from(d.unsigned_abs() / 10), usize::from(d.unsigned_abs() % 10));
+    let first = if d < 0 { Some(DASH) } else { Some(whole / 10).filter(|w| *w > 0) };
+    ([first, Some(whole % 10)], tenth)
+}
+
 /// A few lines of the display. What is outside of them is left out
 struct Band<'a> {
     top: i32,
     bytes: &'a mut [u8; BAND_BYTES],
+}
+
+impl Band<'_> {
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, [r, g, b]: [u8; 3]) {
+        let area = Rectangle::new(Point::new(x, y), Size::new(w.max(0) as u32, h.max(0) as u32));
+        let Ok(()) = self.fill_solid(&area, Rgb565::new(r >> 3, g >> 2, b >> 3));
+    }
+
+    /// Like [`Self::rect`], letting through what is there: `a` is 0 (all of it) to 1 (nothing)
+    fn tint(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3], a: f32) {
+        let a = (a.clamp(0.0, 1.0) * 255.0) as u8;
+        for y in y.max(self.top)..(y + h).min(self.top + BAND_LINES as i32) {
+            for x in x.max(0)..(x + w).min(SIDE as i32) {
+                self.dot(x, y, c, a);
+            }
+        }
+    }
+
+    fn code([r, g, b]: [u8; 3]) -> [u8; 2] {
+        Rgb565::new(r >> 3, g >> 2, b >> 3).to_be_bytes()
+    }
+
+    /// `a` is 0 (as it was) to 255 (only the new color)
+    fn dot(&mut self, x: i32, y: i32, [r, g, b]: [u8; 3], a: u8) {
+        let y = y - self.top;
+        if a == 0 || !(0..SIDE as i32).contains(&x) || !(0..BAND_LINES as i32).contains(&y) {
+            return;
+        }
+        let i = (y as usize * SIDE + x as usize) * 2;
+        let was = u32::from(u16::from_be_bytes([self.bytes[i], self.bytes[i + 1]]));
+        // All in 8 bits, or thin tints would come to nothing
+        let over = |new: u8, old: u32| (u32::from(new) * u32::from(a) + old * (255 - u32::from(a)) + 127) / 255;
+        let [r, g, b] = if a == 255 {
+            [r, g, b].map(u32::from)
+        } else {
+            [over(r, (was >> 11) * 255 / 31), over(g, (was >> 5 & 63) * 255 / 63), over(b, (was & 31) * 255 / 31)]
+        };
+        self.bytes[i..i + 2].copy_from_slice(&Self::code([r, g, b].map(|v| v as u8)));
+    }
 }
 
 impl OriginDimensions for Band<'_> {
@@ -173,6 +229,7 @@ impl Write for Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sbl_core::screen::{Feast, Look, Season, View};
 
     /// The whole display, 8 bits a color. Saved as a picture to look at if SBL_SHOTS names a folder
     fn shot(name: &str, scene: Scene) -> Vec<[u8; 3]> {
@@ -223,6 +280,68 @@ mod tests {
         assert_eq!(s[64 * SIDE + 64], [0; 3]);
         assert!(shot("off", Scene::Off).iter().all(|p| *p == [0; 3]));
         shot("offline", Scene::Offline);
+    }
+
+    #[test]
+    fn digits_of_a_temperature() {
+        assert_eq!(parts(Some(215)), ([Some(2), Some(1)], 5));
+        assert_eq!(parts(Some(73)), ([None, Some(7)], 3));
+        assert_eq!(parts(Some(-4)), ([Some(10), Some(0)], 4));
+        assert_eq!(parts(Some(-99)), ([Some(10), Some(9)], 9));
+        for d in [None, Some(-100), Some(1000), Some(i16::MIN)] {
+            assert_eq!(parts(d), ([Some(10); 2], 10));
+        }
+    }
+
+    /// Every picture in many situations: drawn without trouble, and different when the plug is ON
+    #[test]
+    fn the_looks_show_whether_the_plug_is_on() {
+        let all = [(215, 18 * 60, true), (150, 9 * 60, false), (300, 13 * 60, true), (200, 23 * 60, false)];
+        for look in Look::ALL {
+            for (i, (deci_c, minute, on)) in all.into_iter().enumerate() {
+                let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(deci_c), minute: Some(minute), season: Season::Winter, feast: None };
+                let a = shot(&format!("{}-{i}", look.name()), Scene::View(v));
+                let b = shot("other", Scene::View(View { on: !on, ..v }));
+                let changed = a.iter().zip(&b).filter(|(a, b)| a != b).count();
+                assert!(changed > 500, "{look:?} {i}: {changed}");
+            }
+            let v = View { look, ms: 0, on: false, since: 0, far: 0, deci_c: None, minute: None, season: Season::Spring, feast: None };
+            shot(&format!("{}-none", look.name()), Scene::View(v));
+            for i in 0..300u32 {
+                let v = View {
+                    look,
+                    ms: i * 47_997,
+                    on: i % 2 == 0,
+                    since: i * 7 % 500,
+                    far: i * 3_333,
+                    deci_c: Some(i as i16 * 7 - 400),
+                    minute: Some((i * 5 % 1440) as u16),
+                    season: Season::ALL[i as usize % 4],
+                    feast: [None, Some(Feast::Christmas), Some(Feast::NewYear)][i as usize % 3],
+                };
+                shot("other", Scene::View(v));
+            }
+        }
+    }
+
+    /// Told apart at a glance, on the days of a feast, too
+    #[test]
+    fn the_pictures_go_with_the_season() {
+        let kinds = Season::ALL.map(|s| (s, None)).into_iter().chain([Feast::Christmas, Feast::NewYear].map(|f| (Season::Winter, Some(f))));
+        for look in [Look::Room, Look::Game] {
+            let mut seen: Vec<Vec<[u8; 3]>> = Vec::new();
+            for (i, (season, feast)) in kinds.clone().enumerate() {
+                for (j, (minute, on)) in [(11 * 60, true), (11 * 60, false), (22 * 60, true)].into_iter().enumerate() {
+                    let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(224), minute: Some(minute), season, feast };
+                    let a = shot(&format!("{}-{i}-{j}", look.name()), Scene::View(v));
+                    for b in &seen {
+                        let changed = a.iter().zip(b).filter(|(a, b)| a != b).count();
+                        assert!(changed > 60, "{look:?} {season:?} {feast:?} {j}: {changed}");
+                    }
+                    seen.push(a);
+                }
+            }
+        }
     }
 
     #[test]

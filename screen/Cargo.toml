@@ -15,4 +15,4 @@ embedded-graphics = { version = "0.8", default-features = false }
 qrcodegen-no-heap = "1.8"
 
 [dev-dependencies]
-rqrr = { version = "0.9", default-features = false }   # reads our QR codes back
+rqrr = { version = "0.11", default-features = false }   # reads our QR codes back

@@ -16,6 +16,7 @@ static APP: sbl_base::App = sbl_base::App {
     decide: condition::decide,
     status: |out| {
         art::status(out)?;
+        art::view_status(out)?;
         target::status(out)?;
         report::status(out)?;
         condition::status(out)
@@ -33,7 +34,7 @@ static APP: sbl_base::App = sbl_base::App {
     handlers: condition::HANDLERS + 1,
     task: Some(Task { run: report::run, stack: 12 * 1024 }),
     settings: &report::SETTINGS,
-    idle: Some(sbl_base::Idle { every_ms: 60, paint: picture }),
+    idle: Some(sbl_base::Idle { every_ms: 60, paint: picture, view: Some(view) }),
     button: Some(target::button),
     choose: Some(condition::first_plug),
     keeps: condition::keeps,
@@ -43,6 +44,11 @@ static APP: sbl_base::App = sbl_base::App {
 /// While the device is being handled, what its button operates; otherwise the chosen picture
 fn picture(ms: u32) -> sbl_base::Picture {
     target::picture().unwrap_or_else(|| art::paint(art::chosen().unwrap_or(sbl_core::art::Art::Face), ms, condition::now))
+}
+
+/// On a display. A plug that was picked by shaking, or a Bot, is shown like on the LEDs: the views show the main plug
+fn view(ms: u32) -> Option<sbl_base::DisplayView> {
+    if target::shows_main() { art::view(ms, condition::now) } else { None }
 }
 
 fn main() -> anyhow::Result<()> {

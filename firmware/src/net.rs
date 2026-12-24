@@ -374,10 +374,9 @@ fn client(ssid: &str, pass: &str) -> anyhow::Result<ClientConfiguration> {
     })
 }
 
-/// Both are written as one value, so a power cut cannot leave only one of them new
+/// Both are written as one value, so a power cut cannot leave only one of them new (nor none: see `nvs_set_str`)
 fn save(nvs: &EspDefaultNvsPartition, ssid: &str, pass: &str) -> anyhow::Result<()> {
-    EspNvs::new(nvs.clone(), NS, true)?.set_str(KEY_WIFI, &format!("{ssid}\n{pass}"))?;
-    Ok(())
+    sys::nvs_set_str(&EspNvs::new(nvs.clone(), NS, true)?, KEY_WIFI, &format!("{ssid}\n{pass}"))
 }
 
 fn load(nvs: &EspDefaultNvsPartition) -> Option<ClientConfiguration> {

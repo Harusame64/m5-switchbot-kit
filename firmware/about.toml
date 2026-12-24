@@ -1,0 +1,5 @@
+# For THIRD-PARTY-LICENSES.txt: see release.sh
+targets = ["xtensa-esp32-espidf", "xtensa-esp32s3-espidf"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+accepted = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "0BSD", "CC0-1.0", "BSL-1.0", "Unlicense", "MPL-2.0"]

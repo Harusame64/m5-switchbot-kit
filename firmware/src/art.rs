@@ -8,12 +8,15 @@ use esp_idf_svc::http::Method;
 use log::warn;
 use sbl_core::adv::Climate;
 use sbl_core::art::{Art, Painter, Picture, Scene, Signal};
+use sbl_core::screen::{Look, Stage, View};
 use sbl_core::Mac;
 
 use crate::web::{change, Reply};
 use crate::{Phase, Store};
 
 const KEY: &str = "art";
+/// The picture of a display, by its code. [`OWN`]: the same as the LEDs
+const LOOK_KEY: &str = "look";
 /// Stands for the picture of the app itself. Not a code of [`Art`]
 const OWN: u8 = u8::MAX;
 /// How often to look at the plug and the meter (the picture itself is drawn more often)
@@ -23,6 +26,8 @@ const LOOK_MS: u32 = 240;
 const QUIET_S: u32 = 30;
 
 static CHOSEN: AtomicU8 = AtomicU8::new(Art::Face as u8);
+static LOOK: AtomicU8 = AtomicU8::new(Look::Room as u8);
+static STAGE: Mutex<Stage> = Mutex::new(Stage::new());
 /// Name of the app's own picture on the page
 static OWN_NAME: OnceLock<&str> = OnceLock::new();
 
@@ -107,6 +112,32 @@ pub fn load(store: &Store, own: Option<&'static str>) {
     if let Some(a) = store.blob(KEY, &mut buf).and_then(|b| Art::from_code(*b.first()?)) {
         CHOSEN.store(a as u8, Relaxed);
     }
+    if let Some(&[code]) = store.blob(LOOK_KEY, &mut buf) {
+        if code == OWN || Look::from_code(code).is_some() {
+            LOOK.store(code, Relaxed);
+        }
+    }
+}
+
+/// What a display shows. None if the same as the LEDs. Looks at the plug itself: [`paint`] is not called at night, nor while
+/// the LEDs show something else
+pub fn view(ms: u32, now: fn() -> Now) -> Option<View> {
+    let look = Look::from_code(LOOK.load(Relaxed))?;
+    let (on, deci_c, minute) = {
+        let mut s = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+        refresh(&mut s, ms, now);
+        (s.scene.on, s.scene.deci_c, s.scene.minute)
+    };
+    let date = crate::clock().map(|c| (c.month, c.day));
+    Some(STAGE.lock().unwrap_or_else(PoisonError::into_inner).view(look, ms, on, deci_c, minute, date))
+}
+
+/// Only on devices with a display
+pub fn view_status(out: &mut String) -> std::fmt::Result {
+    if !cfg!(esp32s3) {
+        return Ok(());
+    }
+    write!(out, r#","look":"{}""#, Look::from_code(LOOK.load(Relaxed)).map_or("leds", Look::name))
 }
 
 pub fn status(out: &mut String) -> std::fmt::Result {
@@ -120,46 +151,60 @@ pub fn routes(server: &mut EspHttpServer<'static>, store: &Store) -> anyhow::Res
 }
 
 fn set(store: &Store, body: &str) -> Reply {
+    if let Some(name) = body.strip_prefix("look=") {
+        let code = if name == "leds" { Some(OWN) } else { Look::from_name(name).map(|l| l as u8) };
+        return keep(store, LOOK_KEY, &LOOK, code.ok_or("入力内容が正しくありません")?);
+    }
     let name = body.strip_prefix("art=").unwrap_or_default();
     let own = OWN_NAME.get().is_some_and(|o| *o == name).then_some(OWN);
     let code = own.or_else(|| Art::from_name(name).map(|a| a as u8)).ok_or("入力内容が正しくありません")?;
-    store.save_blob(KEY, &[code]).map_err(|e| {
+    keep(store, KEY, &CHOSEN, code)
+}
+
+fn keep(store: &Store, key: &str, now: &AtomicU8, code: u8) -> Reply {
+    store.save_blob(key, &[code]).map_err(|e| {
         warn!("cannot store the picture: {e}");
         "保存できませんでした"
     })?;
-    CHOSEN.store(code, Relaxed);
+    now.store(code, Relaxed);
     Ok(())
+}
+
+/// Looks at the plug and the meter if it is time to
+fn refresh(s: &mut Seen, ms: u32, now: fn() -> Now) {
+    if s.at.is_some_and(|at| ms.wrapping_sub(at) < LOOK_MS) {
+        return;
+    }
+    let first = s.at.is_none();
+    let Now { on, left, deci_w, room, lost, other, devices, moved_s } = now();
+    if on != s.scene.on {
+        s.signal = (!first).then_some((if on { Signal::On } else { Signal::Off }, ms));
+        s.total = 0;
+    }
+    let passed = moved_s.zip(s.moved_s).is_some_and(|(new, old)| old >= QUIET_S && new < QUIET_S);
+    s.moved_s = moved_s;
+    if s.signal.is_none() && passed {
+        s.signal = Some((Signal::Passed, ms));
+    }
+    s.total = s.total.max(left.unwrap_or(0));
+    s.scene = Scene {
+        on,
+        left: left.map(|l| (l * 1000 / s.total.max(1)) as u16),
+        deci_w,
+        deci_c: room.map(|c| c.deci_c),
+        hum: room.map(|c| c.humidity),
+        other,
+        devices,
+        lost,
+        minute: crate::clock().map(|c| c.minute_of_day()),
+    };
+    s.at = Some(ms);
 }
 
 /// Draws `art`. Called from the LED thread (its stack is small)
 pub fn paint(art: Art, ms: u32, now: fn() -> Now) -> Picture {
     let mut s = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if s.at.is_none_or(|at| ms.wrapping_sub(at) >= LOOK_MS) {
-        let first = s.at.is_none();
-        let Now { on, left, deci_w, room, lost, other, devices, moved_s } = now();
-        if on != s.scene.on {
-            s.signal = (!first).then_some((if on { Signal::On } else { Signal::Off }, ms));
-            s.total = 0;
-        }
-        let passed = moved_s.zip(s.moved_s).is_some_and(|(new, old)| old >= QUIET_S && new < QUIET_S);
-        s.moved_s = moved_s;
-        if s.signal.is_none() && passed {
-            s.signal = Some((Signal::Passed, ms));
-        }
-        s.total = s.total.max(left.unwrap_or(0));
-        s.scene = Scene {
-            on,
-            left: left.map(|l| (l * 1000 / s.total.max(1)) as u16),
-            deci_w,
-            deci_c: room.map(|c| c.deci_c),
-            hum: room.map(|c| c.humidity),
-            other,
-            devices,
-            lost,
-            minute: crate::clock().map(|c| c.minute_of_day()),
-        };
-        s.at = Some(ms);
-    }
+    refresh(&mut s, ms, now);
     if s.signal.is_some_and(|(what, at)| ms.wrapping_sub(at) >= what.lasts_ms()) {
         s.signal = None;
     }
