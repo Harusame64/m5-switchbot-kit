@@ -89,12 +89,8 @@ SBL_ENV=release.env ./build.sh                    # and again with SBL_BOARD=s3r
 tools/release.sh                                  # on Windows in Git Bash, not in WSL
 ```
 
-This makes one file per device in `dist/`. It stops if it finds a folder name of your computer or a value of your `.env` files in them.
-Flash such a file to address 0. **This erases the settings of the device:**
-
-```sh
-espflash write-bin 0x0 m5-switchbot-kit-atom-matrix.bin
-```
+This makes two files per device in `dist/`: one for the first time, and one that ends in `-update` and keeps the settings
+([how to write them](install.md)). It stops if it finds a folder name of your computer or a value of your `.env` files in them.
 
 If you change the dependencies, make `THIRD-PARTY-LICENSES.txt` again with `tools/licenses.sh`.
 

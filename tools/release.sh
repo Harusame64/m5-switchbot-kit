@@ -1,7 +1,8 @@
 #!/bin/bash
-# Makes the files to give away from the ELFs of release.env, one per device, in dist/. Build them first, where build.sh runs:
+# Makes the files to give away from the ELFs of release.env, two per device, in dist/. Build them first, where build.sh runs:
 #   SBL_ENV=release.env ./build.sh ;  the same with SBL_BOARD=s3r and SBL_BOARD=devkit
-# Then this, where espflash is (on Windows: Git Bash). Each file goes to address 0 of an empty device.
+# Then this, where espflash is (on Windows: Git Bash). The file goes to address 0 of an empty device.
+# The one called -update is only the program. It goes to address 0x10000 of a device that has the kit, and keeps the settings.
 # Stops if a file holds anything private: folder names of this computer, or a value of an .env file
 set -e
 cd "$(dirname "$0")/../firmware"
@@ -21,6 +22,8 @@ one() { # name, chip, flash size, ELF
         if [ "$file" -nt "target/$4" ]; then echo "$4 is older than $file: build it again"; exit 1; fi
     done < <(git ls-files -- . ../core ../kit_core ../heater_core ../screen ../build.sh ../release.env)
     espflash save-image --merge --skip-padding --chip "$2" --flash-size "$3" --partition-table partitions.csv "target/$4" "$out/m5-switchbot-kit-$1.bin" > /dev/null
+    # From app0 of partitions.csv on. There are no updates over Wi-Fi, so app1 is never the one that runs
+    tail -c +$((0x10000 + 1)) "$out/m5-switchbot-kit-$1.bin" > "$out/m5-switchbot-kit-$1-update.bin"
 }
 one atom-matrix esp32 4mb sbl-firmware-release.elf
 one atoms3r esp32s3 8mb sbl-firmware-s3r-release.elf

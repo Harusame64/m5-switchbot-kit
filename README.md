@@ -39,14 +39,15 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 | The device | M5Stack **ATOM Matrix** (25 LEDs), or **ATOMS3R** (color display). Do you have another ESP32 board? [See below](#other-esp32-boards) |
 | To read | SwitchBot Meter, Meter Plus, Outdoor Meter, Contact Sensor |
 | To operate | SwitchBot Plug Mini (Japan and US versions), Bot in press mode |
-| For building | Linux, macOS, or Windows with WSL. On macOS only the build is tested, not yet flashing. There is no ready-made firmware to download yet, so you have to build it yourself |
+| To install | Chrome or Edge on a computer, and a USB cable that carries data. There is nothing to build |
 
 The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for now
 ([how to change it](docs/customizing.md#small-changes-to-the-kit)).
 
 ## Start
 
-1. [Build and flash](docs/customizing.md#build-and-flash) the firmware.
+1. [Download one file and write it to the device from your browser](docs/install.md). You can also
+   [build it yourself](docs/customizing.md#build-and-flash).
 2. The device opens a Wi-Fi network called `m5-switchbot-kit` and shows its password on the LEDs or the display. Join it with your
    phone and enter your home Wi-Fi.
 3. Go back to your home Wi-Fi with your phone. Open <http://switchbot.local/>, add your plug, and create an automation. Try it with a lamp first.
