@@ -53,6 +53,8 @@ The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for n
 2. The device opens a Wi-Fi network called `m5-switchbot-kit` and shows its password on the LEDs or the display. Join it with your
    phone and enter your home Wi-Fi.
 3. Go back to your home Wi-Fi with your phone. Open <http://switchbot.local/>, add your plug, and create an automation. Try it with a lamp first.
+   From the second device on, the name changes by itself to `switchbot-2.local`, `switchbot-3.local` and so on. Keep the first
+   device on while you set up the next one.
 
 On the device itself:
 
@@ -64,8 +66,10 @@ On the device itself:
 | Hold the button for a second | Shows the address of the web page |
 | Hold the button while you connect the power | Starts the Wi-Fi setup again, for example after you changed your router. Nothing else is lost |
 
-If you use more than one device, **let only one of them operate each plug**. You can change the name of a device
-(`http://name.local/`) in its settings.
+If you use more than one device, **let only one of them operate each plug**. The name of a device
+(`http://name.local/`) is `switchbot-2`, `switchbot-3` and so on from the second one, and you can change it in its settings. Not
+sure of the name? Hold the button for a second to see the IP address, and open it in the browser with `http://` in front. A board
+without LEDs and display writes its name to the USB serial output.
 
 ## Other ESP32 boards
 
