@@ -17,7 +17,9 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
   limit. When a person switches a plug by hand, that has priority.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the network.
 - **Small pictures** show what is going on, on the LEDs (ATOM Matrix) or the color display (ATOMS3R). The display has scenes
-  that follow the season: a room, or one that looks like an old video game.
+  that follow the season: a room, one that looks like an old video game, and a small character.
+
+  ![Three ATOMS3R with the room, the game and the character](docs/images/atoms3r.png)
 
   ![The room and the game in spring, summer, autumn and winter](docs/images/seasons.gif)
 
@@ -86,5 +88,7 @@ This repository contains two firmware apps. The one described here is called the
 [MIT](LICENSE). The file `firmware/src/bmi270/init.bin` is from Bosch Sensortec and has [its own license](firmware/src/bmi270/LICENSE)
 (BSD-3-Clause).
 The firmware contains more software of others: [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+
+The pictures of the character on the display were made with an AI image generator ([details](screen/art/README.md)).
 
 SwitchBot and M5Stack are trademarks of their owners.
