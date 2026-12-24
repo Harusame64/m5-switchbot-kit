@@ -16,7 +16,7 @@
 <h2>ファイルが本物か確かめる</h2>
 <p>配布ファイルは GitHub の上で、公開しているソースから作り、「このリポジトリで作った」という証明を付けています。<a href="https://cli.github.com/">GitHub CLI</a> があれば、<a href="https://github.com/Harusame64/m5-switchbot-kit/releases/latest">ダウンロードしたファイル</a>を次のように確かめられます。</p>
 <pre><code>gh attestation verify m5-switchbot-kit-atoms3r.bin --repo Harusame64/m5-switchbot-kit</code></pre>
-<p><a href="install.html">書き込みのページ</a>が書き込むのは、そのファイルを設定の場所を避けて分けたものです。<a href="../SHA256SUMS">SHA-256 の一覧</a>と、同じ証明があります。</p>
+<p><a href="install.html">書き込みのページ</a>が書き込むのも、同じファイルです。証明を確かめたうえで、設定の場所を避けて切り分けています（<a href="../SHA256SUMS">切り分けた後の SHA-256</a>）。</p>
 <p>証明で分かるのは「どこで、どのソースから作られたか」です。不具合がないことの証明ではありません。</p>
 <h2>改造版について</h2>
 <p>ライセンス（MIT）のとおり、改造も再配布も自由です。ただ、使う人が取り違えないように、別の名前を付け、このプロジェクトの公式版ではないことを書いてください。</p>

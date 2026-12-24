@@ -11,7 +11,8 @@ set -e
 cd "$(dirname "$0")/.."
 dist=$PWD/dist
 page=$dist/page
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' firmware/Cargo.toml | head -1)
+# VERSION: that of the files, if they are not from this source
+version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' firmware/Cargo.toml | head -1)}
 # Pinned, and served from the page itself: what writes to the devices must not change without us
 tools=esp-web-tools-10.5.2.tgz
 sum=35681b4f1910a95f51a592ad9701f059ff60d2902ad94df9e1ad7ee59ab6b7ca
