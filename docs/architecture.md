@@ -165,6 +165,7 @@ The web page reads `/api/status` every few seconds and shows what it finds there
 | `/api/settings` | GET, POST | one `key=value` per line | Saving restarts the device |
 | `/api/art` | POST | `look=`, `season=`, `pet=`, `art=`, `pace=`, `number=` or `pics=` | What the LEDs and the display show |
 | `/api/picture?on=1&i=0` | POST | 32,768 bytes, see [pictures.md](pictures.md) | ATOMS3R only |
+| `/api/picture?on=1&i=0` | GET | | A small copy: 64 x 64 dots, each two bytes as above. `X-Fix: 1` if its colors were adjusted |
 | `/api/rule` | POST | see `Row::parse_form` | KIT only |
 
 `<mac>` is the Bluetooth address of a device: 12 hex digits without separators. Every POST needs the header `X-SBL: 1`.

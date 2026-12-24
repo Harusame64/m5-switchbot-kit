@@ -33,7 +33,7 @@ then the reset button of the board (EN or RST). The password is in the line that
 
 ## If it does not work
 
-- **The device is not in the list:** try another cable. Many only charge.
+- **The device is not in the list:** on a Mac, allow the accessory to connect when macOS asks. Otherwise try another cable. Many only charge.
 - **ATOMS3R does not connect:** hold the reset button on its side for about 2 seconds, until the green light comes on. Then try again.
 - **It stops while writing:** choose Baudrate 115200 before you press Connect.
 - **Nothing happens after writing:** check the address. With a wrong one the device does not start. Write the file for the first time again, to `0x0`. This erases the settings.
