@@ -1,6 +1,8 @@
 """Makes ../src/anime.bin and ../src/digits.bin (needs Pillow and numpy): python make.py <Jost[wght].ttf>
 
-The pictures (base, blink, cold, sleep .png, 128x128) are our own, made with an image generator.
+The pictures (128x128) are our own, made with an image generator: for every season one awake and one asleep. The faces
+of blink.png and cold.png fit all of them, because the head is in the same place.
+Without a typeface only anime.bin is made.
 The digits are drawn from the typeface Jost (SIL Open Font License 1.1, https://github.com/indestructible-type/Jost).
 """
 import pathlib
@@ -23,17 +25,25 @@ def colors(image):
     return pal.tobytes(), np.asarray(q, np.uint8)
 
 
-pics = {n: Image.open(here / f"{n}.png").convert("RGB") for n in ("base", "blink", "cold", "sleep")}
-faces = [pics[n].crop(FACE) for n in ("blink", "cold")]
+def picture(name):
+    return Image.open(here / f"{name}.png").convert("RGB")
+
+
+faces = [picture(n).crop(FACE) for n in ("blink", "cold")]
 w, h = faces[0].size
-sheet = Image.new("RGB", (128, 128 + h))
-sheet.paste(pics["base"], (0, 0))
-for i, f in enumerate(faces):
-    sheet.paste(f, (i * w, 128))
-pal, dots = colors(sheet)
-out = pal + dots[:128].tobytes() + b"".join(dots[128:, i * w : (i + 1) * w].tobytes() for i in range(2))
-pal, dots = colors(pics["sleep"])
-(here / "../src/anime.bin").write_bytes(out + pal + dots.tobytes())
+out = b""
+for season in ("spring", "summer", "autumn", "winter"):
+    sheet = Image.new("RGB", (128, 128 + h))
+    sheet.paste(picture(season), (0, 0))
+    for i, f in enumerate(faces):
+        sheet.paste(f, (i * w, 128))
+    pal, dots = colors(sheet)
+    out += pal + dots[:128].tobytes() + b"".join(dots[128:, i * w : (i + 1) * w].tobytes() for i in range(2))
+    pal, dots = colors(picture(f"{season}-sleep"))
+    out += pal + dots.tobytes()
+(here / "../src/anime.bin").write_bytes(out)
+if len(sys.argv) < 2:
+    sys.exit()
 
 # Digits: for each size the width of every one, then how much each dot is covered. All cells are as large as the largest
 out = b""

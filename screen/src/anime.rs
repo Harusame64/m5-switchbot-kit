@@ -1,8 +1,12 @@
-//! The character with a mug. Its pictures and the digits come from ../art/make.py
+//! The character with something warm (in summer something cool) in its hands. Its pictures and the digits come from ../art/make.py
+use sbl_core::screen::Season;
+
 use crate::look::{floor, mix, sin, Rgb};
 use crate::{Band, BAND_LINES, SIDE};
 
-static DATA: &[u8; 2 * (COLORS + DOTS) + 2 * PART] = include_bytes!("anime.bin");
+static DATA: &[u8; 4 * ONE] = include_bytes!("anime.bin");
+/// One season: colors, dots, two faces; colors and dots asleep
+const ONE: usize = 2 * (COLORS + DOTS) + 2 * PART;
 const COLORS: usize = 256 * 3;
 const DOTS: usize = SIDE * SIDE;
 /// The part of the face that changes
@@ -35,8 +39,9 @@ fn cool(c: Rgb) -> Rgb {
     core::array::from_fn(|i| ((u32::from(c[i]) * 90 + blue[i] * 10) / 100) as u8)
 }
 
-pub(crate) fn draw(to: &mut Band, t: f32, hour: f32, lit: f32, cold: bool, on: bool) {
-    let (warm, rest) = DATA.split_at(COLORS);
+pub(crate) fn draw(to: &mut Band, t: f32, hour: f32, lit: f32, cold: bool, on: bool, season: Season) {
+    let one = &DATA[ONE * (season as usize - Season::Spring as usize)..][..ONE];
+    let (warm, rest) = one.split_at(COLORS);
     let (base, rest) = rest.split_at(DOTS);
     let (shut, rest) = rest.split_at(PART);
     let (chilly, rest) = rest.split_at(PART);
@@ -76,8 +81,8 @@ pub(crate) fn draw(to: &mut Band, t: f32, hour: f32, lit: f32, cold: bool, on: b
         }
     }
 
-    // Steam from the mug
-    for i in 0..3 {
+    // Steam from the mug; there is none from a melon
+    for i in 0..if season == Season::Summer { 0 } else { 3 } {
         let q = (t / 3.2 + i as f32 / 3.0) % 1.0;
         let x = 75.0 + sin(q * 5.0 + i as f32 * 2.0) * 3.0 + (i - 1) as f32 * 3.0;
         glow(to, floor(x), 92 - floor(q * 24.0), 3 + floor(q * 4.0), [255, 246, 232], sin(q * core::f32::consts::PI) * 0.4);

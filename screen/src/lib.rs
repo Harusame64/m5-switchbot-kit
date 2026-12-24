@@ -328,17 +328,18 @@ mod tests {
     #[test]
     fn the_pictures_go_with_the_season() {
         let kinds = Season::ALL.map(|s| (s, None)).into_iter().chain([Feast::Christmas, Feast::NewYear].map(|f| (Season::Winter, Some(f))));
-        for look in [Look::Room, Look::Game] {
-            let mut seen: Vec<Vec<[u8; 3]>> = Vec::new();
-            for (i, (season, feast)) in kinds.clone().enumerate() {
+        for look in Look::ALL {
+            let mut seen: Vec<(usize, Vec<[u8; 3]>)> = Vec::new();
+            for (i, (season, feast)) in kinds.clone().enumerate().filter(|(i, _)| look != Look::Anime || *i < 4) {
                 for (j, (minute, on)) in [(11 * 60, true), (11 * 60, false), (22 * 60, true)].into_iter().enumerate() {
                     let v = View { look, ms: 21_300, on, since: 10_000, far: 700, deci_c: Some(224), minute: Some(minute), season, feast };
                     let a = shot(&format!("{}-{i}-{j}", look.name()), Scene::View(v));
-                    for b in &seen {
+                    // With the stove on, the character looks the same by day and by night
+                    for (_, b) in seen.iter().filter(|(k, _)| look != Look::Anime || *k != i) {
                         let changed = a.iter().zip(b).filter(|(a, b)| a != b).count();
                         assert!(changed > 60, "{look:?} {season:?} {feast:?} {j}: {changed}");
                     }
-                    seen.push(a);
+                    seen.push((i, a));
                 }
             }
         }

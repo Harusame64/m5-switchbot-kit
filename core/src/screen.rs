@@ -26,34 +26,15 @@ pub enum Look {
     Room = 0,
     Game = 1,
     Anime = 2,
-    /// The room, always in this season
-    Spring = 3,
-    Summer = 4,
-    Autumn = 5,
-    Winter = 6,
 }
 
 impl Look {
-    pub const ALL: [Look; 7] = [Look::Room, Look::Game, Look::Anime, Look::Spring, Look::Summer, Look::Autumn, Look::Winter];
+    pub const ALL: [Look; 3] = [Look::Room, Look::Game, Look::Anime];
     pub fn name(self) -> &'static str {
         match self {
             Look::Room => "room",
             Look::Game => "game",
             Look::Anime => "anime",
-            Look::Spring => "spring",
-            Look::Summer => "summer",
-            Look::Autumn => "autumn",
-            Look::Winter => "winter",
-        }
-    }
-    /// None: the room goes with the date, or it is not the room
-    fn season(self) -> Option<Season> {
-        match self {
-            Look::Spring => Some(Season::Spring),
-            Look::Summer => Some(Season::Summer),
-            Look::Autumn => Some(Season::Autumn),
-            Look::Winter => Some(Season::Winter),
-            Look::Room | Look::Game | Look::Anime => None,
         }
     }
     pub fn from_name(s: &str) -> Option<Self> {
@@ -65,15 +46,31 @@ impl Look {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum Season {
-    Spring,
-    Summer,
-    Autumn,
-    Winter,
+    Spring = 1,
+    Summer = 2,
+    Autumn = 3,
+    Winter = 4,
 }
 
 impl Season {
     pub const ALL: [Season; 4] = [Season::Spring, Season::Summer, Season::Autumn, Season::Winter];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Season::Spring => "spring",
+            Season::Summer => "summer",
+            Season::Autumn => "autumn",
+            Season::Winter => "winter",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|x| x.name() == s)
+    }
+    pub fn from_code(c: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|x| *x as u8 == c)
+    }
 
     /// In Japan, by the month and the day. Spring if not known yet
     pub fn of(date: Option<(u8, u8)>) -> Self {
@@ -147,7 +144,9 @@ impl Stage {
         Self { on: None, turned: None, last: 0, far: 0 }
     }
 
-    pub fn view(&mut self, look: Look, ms: u32, on: bool, deci_c: Option<i16>, minute: Option<u16>, date: Option<(u8, u8)>) -> View {
+    /// `season`: always this one. None: by the date
+    #[allow(clippy::too_many_arguments)]
+    pub fn view(&mut self, look: Look, season: Option<Season>, ms: u32, on: bool, deci_c: Option<i16>, minute: Option<u16>, date: Option<(u8, u8)>) -> View {
         let gap = ms.wrapping_sub(self.last);
         if self.on.is_some_and(|was| was != on) {
             // While it was not shown (at night) is not just now
@@ -166,11 +165,11 @@ impl Stage {
         let every = match look {
             _ if since < SETTLED_MS => 1,
             Look::Game => 1,
-            Look::Room | Look::Spring | Look::Summer | Look::Autumn | Look::Winter => 66,
+            Look::Room => 66,
             Look::Anime => 83,
         };
         let ms = ms % 14_400_000 / every * every;
-        let season = look.season().unwrap_or(Season::of(date));
+        let season = season.unwrap_or(Season::of(date));
         let feast = Feast::of(date).filter(|_| season == Season::Winter);
         // Starts anew after 3 hours or more: what is far away is drawn with less exact numbers
         View { look, ms, on, since, far: if look == Look::Game { (self.far / 1000 % 1_000_000) as u32 } else { 0 }, deci_c, minute, season, feast }
@@ -211,13 +210,18 @@ mod tests {
             assert_eq!(Look::from_code(l as u8), Some(l));
         }
         assert_eq!(Look::from_name(""), None);
-        assert_eq!(Look::from_code(7), None);
+        assert_eq!(Look::from_code(3), None);
+        for s in Season::ALL {
+            assert_eq!(Season::from_name(s.name()), Some(s));
+            assert_eq!(Season::from_code(s as u8), Some(s));
+        }
+        assert_eq!((Season::from_name("auto"), Season::from_code(0)), (None, None));
     }
 
     #[test]
     fn what_changes_from_one_view_to_the_next() {
         let mut s = Stage::new();
-        let mut at = |ms, on| s.view(Look::Game, ms, on, Some(215), None, None);
+        let mut at = |ms, on| s.view(Look::Game, None, ms, on, Some(215), None, None);
         // On from the start: nothing has just happened
         assert_eq!(at(5_000, true).since, SETTLED_MS);
         let far = at(5_100, true).far;
@@ -231,10 +235,10 @@ mod tests {
         assert_eq!(at(15_350, false).since, 0);
         // The quiet ones stay the same for a moment
         let mut s = Stage::new();
-        let quiet: Vec<_> = (0..100).map(|i| s.view(Look::Room, i * 10, true, None, None, None)).collect();
+        let quiet: Vec<_> = (0..100).map(|i| s.view(Look::Room, None, i * 10, true, None, None, None)).collect();
         assert_eq!(quiet.iter().zip(&quiet[1..]).filter(|(a, b)| a != b).count(), 15);
         let mut s = Stage::new();
-        let mut at = |ms, on| s.view(Look::Game, ms, on, Some(215), None, None);
+        let mut at = |ms, on| s.view(Look::Game, None, ms, on, Some(215), None, None);
         at(15_300, false);
         // Not drawn for a long time: no leap, and it stays settled even when the clock comes round
         let far = at(15_400, false).far;
@@ -243,18 +247,18 @@ mod tests {
     }
 
     #[test]
-    fn seasons_of_the_room() {
-        let of = |look, month: Option<u8>| Stage::new().view(look, 0, true, None, None, month.map(|m| (m, 1))).season;
+    fn by_the_date_or_always_the_same() {
+        let of = |season, month: Option<u8>| Stage::new().view(Look::Room, season, 0, true, None, None, month.map(|m| (m, 1))).season;
         for (month, season) in [(3, Season::Spring), (5, Season::Spring), (6, Season::Summer), (9, Season::Autumn), (11, Season::Autumn), (12, Season::Winter), (2, Season::Winter)] {
-            assert_eq!(of(Look::Room, Some(month)), season);
-            assert_eq!(of(Look::Summer, Some(month)), Season::Summer);
+            assert_eq!(of(None, Some(month)), season);
+            assert_eq!(of(Some(Season::Summer), Some(month)), Season::Summer);
         }
-        let feast = |look, date| Stage::new().view(look, 0, true, None, None, date).feast;
+        let feast = |season, date| Stage::new().view(Look::Room, season, 0, true, None, None, date).feast;
         let (x, y) = (Some(Feast::Christmas), Some(Feast::NewYear));
         let days = [(12, 23), (12, 24), (12, 25), (12, 26), (11, 24), (12, 31), (1, 1), (1, 7), (1, 8), (2, 1)];
-        assert_eq!(days.map(|d| feast(Look::Room, Some(d))), [None, x, x, None, None, None, y, y, None, None]);
-        assert_eq!((feast(Look::Room, None), feast(Look::Summer, Some((1, 1))), feast(Look::Winter, Some((1, 1)))), (None, None, y));
-        assert_eq!(of(Look::Room, None), Season::Spring);
-        assert_eq!([Look::Spring, Look::Summer, Look::Autumn, Look::Winter].map(|l| of(l, None)), Season::ALL);
+        assert_eq!(days.map(|d| feast(None, Some(d))), [None, x, x, None, None, None, y, y, None, None]);
+        let new_year = Some((1, 1));
+        assert_eq!((feast(None, None), feast(Some(Season::Summer), new_year), feast(Some(Season::Winter), new_year)), (None, None, y));
+        assert_eq!(of(None, None), Season::Spring);
     }
 }

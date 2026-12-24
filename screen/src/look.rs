@@ -70,7 +70,7 @@ pub(crate) fn draw(to: &mut Band, v: &View) {
     };
     match v.look {
         Look::Game => game(to, &n, v.far as i32, v.season, v.feast),
-        Look::Anime => crate::anime::draw(to, n.t, n.hour, n.lit, v.deci_c.is_some_and(|d| d < 180), v.on),
+        Look::Anime => crate::anime::draw(to, n.t, n.hour, n.lit, v.deci_c.is_some_and(|d| d < 180), v.on, v.season),
         _ => room(to, &n, v.season, v.feast),
     }
     match v.look {

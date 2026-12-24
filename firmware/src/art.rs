@@ -8,7 +8,7 @@ use esp_idf_svc::http::Method;
 use log::warn;
 use sbl_core::adv::Climate;
 use sbl_core::art::{Art, Painter, Picture, Scene, Signal};
-use sbl_core::screen::{Look, Stage, View};
+use sbl_core::screen::{Look, Season, Stage, View};
 use sbl_core::Mac;
 
 use crate::web::{change, Reply};
@@ -17,6 +17,8 @@ use crate::{Phase, Store};
 const KEY: &str = "art";
 /// The picture of a display, by its code. [`OWN`]: the same as the LEDs
 const LOOK_KEY: &str = "look";
+/// The season it is always in, by its code. 0: it goes with the date
+const SEASON_KEY: &str = "season";
 /// Stands for the picture of the app itself. Not a code of [`Art`]
 const OWN: u8 = u8::MAX;
 /// How often to look at the plug and the meter (the picture itself is drawn more often)
@@ -27,6 +29,7 @@ const QUIET_S: u32 = 30;
 
 static CHOSEN: AtomicU8 = AtomicU8::new(Art::Face as u8);
 static LOOK: AtomicU8 = AtomicU8::new(Look::Room as u8);
+static SEASON: AtomicU8 = AtomicU8::new(0);
 static STAGE: Mutex<Stage> = Mutex::new(Stage::new());
 /// Name of the app's own picture on the page
 static OWN_NAME: OnceLock<&str> = OnceLock::new();
@@ -117,6 +120,9 @@ pub fn load(store: &Store, own: Option<&'static str>) {
             LOOK.store(code, Relaxed);
         }
     }
+    if let Some(&[code]) = store.blob(SEASON_KEY, &mut buf) {
+        SEASON.store(code, Relaxed); // unknown: as 0
+    }
 }
 
 /// What a display shows. None if the same as the LEDs. Looks at the plug itself: [`paint`] is not called at night, nor while
@@ -129,7 +135,11 @@ pub fn view(ms: u32, now: fn() -> Now) -> Option<View> {
         (s.scene.on, s.scene.deci_c, s.scene.minute)
     };
     let date = crate::clock().map(|c| (c.month, c.day));
-    Some(STAGE.lock().unwrap_or_else(PoisonError::into_inner).view(look, ms, on, deci_c, minute, date))
+    Some(STAGE.lock().unwrap_or_else(PoisonError::into_inner).view(look, season(), ms, on, deci_c, minute, date))
+}
+
+fn season() -> Option<Season> {
+    Season::from_code(SEASON.load(Relaxed))
 }
 
 /// Only on devices with a display
@@ -137,7 +147,8 @@ pub fn view_status(out: &mut String) -> std::fmt::Result {
     if !cfg!(esp32s3) {
         return Ok(());
     }
-    write!(out, r#","look":"{}""#, Look::from_code(LOOK.load(Relaxed)).map_or("leds", Look::name))
+    let look = Look::from_code(LOOK.load(Relaxed)).map_or("leds", Look::name);
+    write!(out, r#","look":"{look}","season":"{}""#, season().map_or("auto", Season::name))
 }
 
 pub fn status(out: &mut String) -> std::fmt::Result {
@@ -154,6 +165,10 @@ fn set(store: &Store, body: &str) -> Reply {
     if let Some(name) = body.strip_prefix("look=") {
         let code = if name == "leds" { Some(OWN) } else { Look::from_name(name).map(|l| l as u8) };
         return keep(store, LOOK_KEY, &LOOK, code.ok_or("入力内容が正しくありません")?);
+    }
+    if let Some(name) = body.strip_prefix("season=") {
+        let code = if name == "auto" { Some(0) } else { Season::from_name(name).map(|s| s as u8) };
+        return keep(store, SEASON_KEY, &SEASON, code.ok_or("入力内容が正しくありません")?);
     }
     let name = body.strip_prefix("art=").unwrap_or_default();
     let own = OWN_NAME.get().is_some_and(|o| *o == name).then_some(OWN);
