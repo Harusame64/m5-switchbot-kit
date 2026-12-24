@@ -7,8 +7,8 @@ const $ = id => document.getElementById(id), box = $('d'), wait = ms => new Prom
 const T = {
   ja: {
     title: 'm5-switchbot-kit を書き込む', cannot: 'このブラウザでは書き込めません。パソコンの Chrome か Edge で開いてください。',
-    pick: '本体を選びます', pickText: '次に、ブラウザの小さな窓が開きます。下のような名前を選んで、「接続」を押してください。', connect: '接続', open: '一覧を開く', stop: 'やめる',
-    pickNote: 'まだ何も書き込みません。',
+    pick: n => `${n} に書き込みます`, steps: n => ['下の「機器の一覧を開く」を押す', `開いた窓で <b>${n}</b> を選び、「接続」を押す`], open: '機器の一覧を開く', stop: 'やめる',
+    pickNote: '名前が違っても、1つだけならそれが本体です。「ペア設定済み」と出ていても構いません。まだ何も書き込みません。',
     none: '本体が選ばれませんでした', noneText: '一覧に本体が出なかったときは、次を確かめてください。', noneList: ['データ通信のできる USB ケーブルですか（充電専用では出ません）', 'Mac では、アクセサリの接続を許可しましたか'], again: 'もう一度選ぶ', all: 'すべての機器から選ぶ',
     allNote: 'どれか分からないときは、ケーブルを抜くと一覧から消える名前が本体です。',
     busy: '本体に接続できません', busyText: 'ほかのタブやソフトが本体を使っています。閉じてから、やり直してください。',
@@ -24,8 +24,8 @@ const T = {
   },
   en: {
     title: 'Install m5-switchbot-kit', cannot: 'This browser cannot do it. Please use Chrome or Edge on a computer.',
-    pick: 'Pick your device', pickText: 'Next, the browser opens a small window. Pick a name like the one below and press “Connect”.', connect: 'Connect', open: 'Open the list', stop: 'Cancel',
-    pickNote: 'Nothing is written yet.',
+    pick: n => `Write to an ${n}`, steps: n => ['Press “Open the list of devices” below', `In the window that opens, pick <b>${n}</b> and press “Connect”`], open: 'Open the list of devices', stop: 'Cancel',
+    pickNote: 'If there is only one, it is your device, also with another name or when it says “Paired”. Nothing is written yet.',
     none: 'No device was picked', noneText: 'If your device was not in the list, check these:', noneList: ['Does the USB cable carry data? Many only charge', 'On a Mac, did you allow the accessory to connect?'], again: 'Pick again', all: 'Pick from all devices',
     allNote: 'Not sure? The name that disappears when you unplug the cable is your device.',
     busy: 'Cannot connect to the device', busyText: 'Another tab or program is using it. Close it and try again.',
@@ -43,7 +43,7 @@ const T = {
 // `usb`: the chips between USB and the processor, so that the list shows little else
 const DEV = {
   atoms3r: { name: 'ATOMS3R', chip: 's3', shown: 'USB JTAG/serial debug unit', usb: [0x303a] },
-  'atom-matrix': { name: 'ATOM Matrix', chip: 'esp32', shown: 'M5stack', usb: [0x0403, 0x1a86, 0x10c4] },
+  'atom-matrix': { name: 'ATOM Matrix', chip: 'esp32', shown: /Windows/.test(navigator.userAgent) ? 'USB Serial Port' : 'M5stack', usb: [0x0403, 0x1a86, 0x10c4] },
   'esp32-devkit': { name: 'ESP32', chip: 'esp32', shown: 'CP2102 USB to UART Bridge', usb: [0x10c4, 0x1a86, 0x0403, 0x067b] },
 };
 const README = { ja: 'https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方', en: 'https://github.com/Harusame64/m5-switchbot-kit#start' };
@@ -132,11 +132,11 @@ const write = async (port, dev, erase) => {
 };
 
 const pick = async dev => {
-  const d = DEV[dev], li = a => `<ul>${a.map(t => `<li>${t}</li>`).join('')}</ul>`;
-  let k = await show(L.pick, `<p>${L.pickText}</p><div class="list" aria-hidden="true"><b>${d.shown}</b><i>${L.connect}</i></div><p>${L.pickNote}</p>`, { stop: L.stop, open: L.open });
+  const d = DEV[dev], li = a => a.map(t => `<li>${t}</li>`).join(''), pic = document.querySelector(`[data-dev="${dev}"]`).closest('.dev').querySelector('img,svg')?.outerHTML || '';
+  let k = await show(`${pic}${L.pick(d.name)}`, `<ol>${li(L.steps(d.shown))}</ol><p><small>${L.pickNote}</small></p>`, { stop: L.stop, open: L.open });
   while (k != 'stop') {
     try { return await navigator.serial.requestPort(k == 'all' ? {} : { filters: d.usb.map(usbVendorId => ({ usbVendorId })) }) } catch (e) { if (e.name != 'NotFoundError') throw e }
-    k = await show(L.none, `<p>${L.noneText}</p>${li(L.noneList)}<p>${L.allNote}</p>`, { stop: L.stop, all: L.all, again: L.again });
+    k = await show(L.none, `<p>${L.noneText}</p><ul>${li(L.noneList)}</ul><p>${L.allNote}</p>`, { stop: L.stop, all: L.all, again: L.again });
   }
 };
 
