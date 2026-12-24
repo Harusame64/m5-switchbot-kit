@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn hosts() {
-        for ok in ["192.168.0.122", "192.168.71.1:80", "switchbot.local", "switchbot-1234.local:80"] {
+        for ok in ["192.0.2.122", "192.168.71.1:80", "switchbot.local", "switchbot-1234.local:80"] {
             assert!(host_ok(ok), "{ok}");
         }
         for bad in ["", "evil.example.com", "evil.com.local.example", "a.b.local", ".local", "1.2.3", "1.2.3.4:", "x:80:80"] {

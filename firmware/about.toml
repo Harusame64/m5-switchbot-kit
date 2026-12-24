@@ -1,4 +1,4 @@
-# For THIRD-PARTY-LICENSES.txt: see release.sh
+# For THIRD-PARTY-LICENSES.txt: see tools/licenses.sh
 targets = ["xtensa-esp32-espidf", "xtensa-esp32s3-espidf"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true

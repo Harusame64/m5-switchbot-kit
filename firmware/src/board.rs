@@ -21,7 +21,8 @@ pub type Bus = Arc<Mutex<I2cDriver<'static>>>;
 pub struct Board {
     /// Low when pressed (pulled up on the board)
     pub button: PinDriver<'static, Input>,
-    /// The button was down at the start. Read first: a display takes 0.3 s to start
+    /// The button asks for setup mode: down at the start (read first: a display takes 0.3 s to start). With devkit: held within the
+    /// first seconds, because a chip that starts with GPIO0 low waits for a new program and never gets here
     pub held: bool,
     pub leds: Option<AnyOutputPin<'static>>,
     pub lcd: Option<Lcd>,
@@ -41,7 +42,7 @@ impl Board {
         let (button, leds, sda, scl): (_, _, AnyIOPin, AnyIOPin) = (p.pins.gpio41, None, p.pins.gpio45.into(), p.pins.gpio0.into());
         // The ATOMs and most boards have a resistor there. Without one, a button of its own accord would switch plugs
         let button = PinDriver::input(button, if cfg!(devkit) { Pull::Up } else { Pull::Floating })?;
-        let held = button.is_low();
+        let held = if cfg!(devkit) { held_soon(&button) } else { button.is_low() };
         let open = || I2cDriver::new(p.i2c0, sda, scl, &I2cConfig::new().baudrate(400.kHz().into()));
         let bus = (sensor && !cfg!(devkit) || cfg!(esp32s3)).then(open).transpose().unwrap_or_else(|e| {
             warn!("the internal I2C is unavailable: {e}");
@@ -64,6 +65,19 @@ impl Board {
         };
         Ok(Self { button, held, leds, lcd, bus, modem: p.modem })
     }
+}
+
+/// Whether the button is held for half a second within the first 4 seconds. Automations do not wait for this
+fn held_soon(button: &PinDriver<'static, Input>) -> bool {
+    let mut down = 0;
+    for _ in 0..80 {
+        std::thread::sleep(Duration::from_millis(50));
+        down = if button.is_low() { down + 1 } else { 0 };
+        if down >= 10 {
+            return true;
+        }
+    }
+    false
 }
 
 fn wait() -> u32 {

@@ -5,10 +5,21 @@
 # Stops if a file holds anything private: folder names of this computer, or a value of an .env file
 set -e
 cd "$(dirname "$0")/../firmware"
-out=../dist
-mkdir -p $out
-rm -f $out/switchbot-local-*.bin $out/SHA256SUMS
+dist=../dist
+mkdir -p $dist
+rm -f $dist/switchbot-local-*.bin $dist/SHA256SUMS
+# They come to dist only after the check
+out=$dist/unchecked
+rm -rf $out
+mkdir $out
+trap 'rm -rf "$out"' EXIT
 one() { # name, chip, flash size, ELF
+    # A build that failed leaves the ELF of an earlier one behind
+    [ -f "target/$4" ] || { echo "$4 not found: build it first"; exit 1; }
+    while IFS= read -r file; do
+        [ "$file" != build.rs ] || continue # build.sh touches it each time
+        if [ "$file" -nt "target/$4" ]; then echo "$4 is older than $file: build it again"; exit 1; fi
+    done < <(git ls-files -- . ../core ../kit_core ../heater_core ../screen ../build.sh ../release.env)
     espflash save-image --merge --skip-padding --chip "$2" --flash-size "$3" --partition-table partitions.csv "target/$4" "$out/switchbot-local-$1.bin" > /dev/null
 }
 one atom-matrix esp32 4mb sbl-firmware-release.elf
@@ -21,10 +32,11 @@ check() { # what, pattern (fixed text)
 check "a home folder" /home/
 check "a home folder" /Users/
 check "a Windows folder" /mnt/
+check "the name of this user" "/$(basename "$HOME")/"
 for f in ../*.env; do
     [ "$f" = ../release.env ] && continue
     [ -f "$f" ] || continue
-    while IFS='=' read -r key value; do
+    while IFS='=' read -r key value || [ -n "$key" ]; do
         value=${value#[\"\']}; value=${value%[\"\']}
         IFS=', ' read -ra values <<< "$value"
         for v in "${values[@]}"; do
@@ -32,8 +44,11 @@ for f in ../*.env; do
         done
     done < <(tr -d '\r' < "$f" | sed -n 's/^\(export \)\{0,1\}\(SBL_[A-Z0-9_]*=\)/\2/p')
 done
-[ $bad = 0 ] || { rm -f $out/switchbot-local-*.bin; echo "Nothing made"; exit 1; }
-cp ../LICENSE ../THIRD-PARTY-LICENSES.txt $out/
-cd $out
+[ $bad = 0 ] || { echo "Nothing made"; exit 1; }
+mv $out/*.bin $dist/
+cp ../LICENSE ../THIRD-PARTY-LICENSES.txt $dist/
+rmdir $out
+trap - EXIT
+cd $dist
 { sha256sum switchbot-local-*.bin 2> /dev/null || shasum -a 256 switchbot-local-*.bin; } > SHA256SUMS
 ls -l

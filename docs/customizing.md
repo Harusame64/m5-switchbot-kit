@@ -1,10 +1,12 @@
 # Customizing
 
-Read [architecture.md](architecture.md) first. It explains the words used here.
+You only want to build and flash the KIT? Go to [Build and flash](#build-and-flash). You need nothing else from this page.
+
+Before you change something, read [architecture.md](architecture.md). It explains the words used here.
 
 | I want to ... | Read |
 |---|---|
-| use the device as it is | Nothing here. Open its web page |
+| use the device as it is | [Build and flash](#build-and-flash), then open its web page |
 | change a default value, a limit or a text | [Small changes](#small-changes-to-the-kit) |
 | add a new type of condition | [A new condition](#a-new-condition) |
 | read another SwitchBot device | [Another device](#another-switchbot-device) |
@@ -72,6 +74,11 @@ A board built with `SBL_BOARD=devkit` cannot show the password of its Wi-Fi netw
 ```
 setup mode: join Wi-Fi 'switchbot-local' with password ... and open http://.../
 ```
+
+To enter another Wi-Fi later, restart the board and then, within 4 seconds, hold the BOOT button for a second. Do not hold it
+*during* the restart: the chip would then wait for a new program.
+
+On many boards the USB chip also controls the line of the BOOT button. If you leave a serial monitor open, it may act like a press.
 
 ### Files to give away
 

@@ -65,7 +65,8 @@ fi
 flags=()
 if [ "$env_name" = release.env ]; then
     src=$(cd .. && pwd)
-    flags=(--config "target.xtensa-$chip-espidf.rustflags=['--remap-path-prefix=$src=', '--remap-path-prefix=$HOME=']")
+    # The last one that fits counts, and the repository may be inside the home folder
+    flags=(--config "target.xtensa-$chip-espidf.rustflags=['--remap-path-prefix=$HOME=', '--remap-path-prefix=$src=']")
 fi
 # Work trees share the build folder. After a build in another one, Cargo may take that one's pages for ours: always make them
 touch build.rs

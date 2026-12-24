@@ -86,6 +86,8 @@ const STACK: usize = if cfg!(esp32s3) { 8192 } else { 4096 };
 const WAKE_MS: u32 = 10_000;
 /// A picture that is black for longer than this is none (some blink for 2 s): the light of a display goes off
 const BLACK_MS: u32 = 5_000;
+/// Rounds that the button must be down to count. On common boards the USB chip can pull the same line low for a moment
+const STEADY: u32 = if cfg!(devkit) { 4 } else { 1 };
 /// Held longer than this is a long press (shows the address)
 const LONG_MS: u32 = 1_000;
 
@@ -130,7 +132,8 @@ fn run(
     let (mut shake, mut lift) = (Shake::new(), Lift::new());
     let mut text_on: Option<(String, Rgb, u32)> = None;
     let mut dot = 0u32; // how much longer to show the red dot
-    let mut was_down = button.is_low();
+    let mut low = if button.is_low() { STEADY } else { 0 }; // for how many rounds the button has been down
+    let mut was_down = low > 0;
     // When the press began, and whether its long press is already handled. A press held since boot (setup mode) is ignored
     let mut down_at: Option<(u32, bool)> = None;
     let mut tick = 0u32;
@@ -148,7 +151,8 @@ fn run(
         if tick.is_multiple_of(64) {
             sys::note_stack(sys::UI);
         }
-        let down = button.is_low();
+        low = if button.is_low() { low + 1 } else { 0 };
+        let down = low >= STEADY;
         let pushed = down && !was_down;
         let released = !down && was_down;
         was_down = down;

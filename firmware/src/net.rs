@@ -1,5 +1,5 @@
 //! Wi-Fi. Normally stays connected to the home Wi-Fi.
-//! Setup mode, when there are no settings or the button is held at power-on: the M5 opens its own Wi-Fi and
+//! Setup mode, when there are no settings or the button is held at power-on (devkit: just after it): the M5 opens its own Wi-Fi and
 //! saves what was entered only **after confirming that it really connects** (a typo leaves the old settings intact).
 use std::convert::Infallible;
 use std::net::{Ipv4Addr, UdpSocket};

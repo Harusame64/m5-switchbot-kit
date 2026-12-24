@@ -82,7 +82,7 @@ mod tests {
             assert_eq!(count("12345678", START_MS + i * EACH), i); // unchanged in between
         }
         assert_eq!(frame("12345678", FIRST + 4 * EACH).unwrap().marks, [0x0F, 0, 0, 0, 0x01]);
-        assert_eq!(count("192.168.0.122", FIRST + 3 * EACH), 0); // not shown for addresses
+        assert_eq!(count("192.0.2.122", FIRST + 3 * EACH), 0); // not shown for addresses
         // Digits and dots do not overlap
         for ms in (0..FIRST + 8 * EACH).step_by(100) {
             let f = frame("12345678", ms).unwrap_or_default();

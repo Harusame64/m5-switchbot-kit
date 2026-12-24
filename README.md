@@ -9,34 +9,35 @@ thermometers and sensors over Bluetooth, operates Plug Minis and Bots, and is se
 
 This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 
-> **Please read before you use it**
->
-> - Do not use it for things that are dangerous when they run unattended, such as electric heaters with a glowing element.
-> - Do not use it for security or safety. BLE advertisements are not signed, so somebody nearby can send false values.
-> - There is no password. Everybody on your home network can operate the device. Do not make it reachable from the internet.
-> - It comes without any warranty. See [LICENSE](LICENSE).
-
 ## What it can do
 
 - **Automations without programming.** For example "when the living room is above 28 °C, turn the fan on for 10 minutes", "turn
   the light on while somebody moves and it is dark", or "press the Bot at 7:00 on weekdays".
-- **It is careful.** A timed ON is always turned OFF again, also after a power cut. It does not switch back and forth near a
-  limit. What a person switched by hand has priority.
+- **Safe defaults.** A timed ON is always turned OFF again, even after a power cut. A plug does not switch back and forth near a
+  limit. When a person switches a plug by hand, that has priority.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the network.
-- **Small pictures** on the LEDs or the display show what is going on. The display has scenes that follow the season:
+- **Small pictures** show what is going on, on the LEDs (ATOM Matrix) or the color display (ATOMS3R). The display has scenes
+  that follow the season: a room, or one that looks like an old video game.
 
   ![The room and the game in spring, summer, autumn and winter](docs/images/seasons.gif)
 
 - **The web page** is in English and Japanese, and made for phones.
 
+> **Please read before you use it**
+>
+> - Do not use it for things that are dangerous when they run unattended, such as electric heaters with a glowing element.
+> - Do not use it for security or safety. The Bluetooth messages of the sensors carry no proof of who sent them, so somebody nearby can send false values.
+> - There is no password. Everybody on your home network can operate the device. Do not make it reachable from the internet.
+> - It comes without any warranty. See [LICENSE](LICENSE).
+
 ## What you need
 
 | | |
 |---|---|
-| The device | M5Stack **ATOM Matrix**, or **ATOMS3R** (with a display). You have another ESP32 board? [See below](#other-esp32-boards) |
+| The device | M5Stack **ATOM Matrix** (25 LEDs), or **ATOMS3R** (color display). Do you have another ESP32 board? [See below](#other-esp32-boards) |
 | To read | SwitchBot Meter, Meter Plus, Outdoor Meter, Contact Sensor |
 | To operate | SwitchBot Plug Mini (Japan and US versions), Bot in press mode |
-| For building | Linux, or Windows with WSL. macOS is not tested yet. There are no finished files to download yet |
+| For building | Linux, or Windows with WSL. macOS is not tested yet. There is no ready-made firmware to download yet, so you have to build it yourself |
 
 The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for now
 ([how to change it](docs/customizing.md#small-changes-to-the-kit)).
@@ -44,8 +45,9 @@ The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for n
 ## Start
 
 1. [Build and flash](docs/customizing.md#build-and-flash) the firmware.
-2. The device opens a Wi-Fi network called `switchbot-local`. Join it with your phone and enter your home Wi-Fi.
-3. Open <http://switchbot.local/>, add your plug, and create an automation. Try it with a lamp first.
+2. The device opens a Wi-Fi network called `switchbot-local` and shows its password on the LEDs or the display. Join it with your
+   phone and enter your home Wi-Fi.
+3. Go back to your home Wi-Fi with your phone. Open <http://switchbot.local/>, add your plug, and create an automation. Try it with a lamp first.
 
 On the device itself:
 
@@ -55,6 +57,10 @@ On the device itself:
 | Lift it | Shows the state of the plug for 10 seconds |
 | Shake it back and forth three times | Goes to the next plug or Bot. Press the button to operate it |
 | Hold the button for a second | Shows the address of the web page |
+| Hold the button while you connect the power | Starts the Wi-Fi setup again, for example after you changed your router. Nothing else is lost |
+
+If you use more than one device, **let only one of them operate each plug**. You can change the name of a device
+(`http://name.local/`) in its settings.
 
 ## Other ESP32 boards
 
@@ -63,7 +69,7 @@ There is a build for common boards with the original ESP32 and 4 MB of flash (`S
 **If you try it, please tell us in an issue whether it worked, and on which board.**
 
 Without LEDs, the password for the first setup is shown only on the serial port:
-[how to read it](docs/customizing.md#boards-without-leds).
+[how to read it, and how to start the setup again](docs/customizing.md#boards-without-leds).
 
 Other chips need changes: [another board](docs/customizing.md#another-board). The ESP32-S2 cannot be used, because it has no Bluetooth.
 
@@ -72,8 +78,8 @@ Other chips need changes: [another board](docs/customizing.md#another-board). Th
 - [Architecture](docs/architecture.md): how the software is built
 - [Customizing](docs/customizing.md): how to change it, or write an app of your own
 
-There are two apps in this repository. The **KIT** is the one described here. The **heater** (`firmware/src/heater`) is an example of
-a device that does what a server says. The server is not part of this repository.
+This repository contains two firmware apps. The one described here is called the **KIT**. The other one, the **heater**
+(`firmware/src/heater`), is an example of a device that does what a server says. The server is not part of this repository.
 
 ## License
 
