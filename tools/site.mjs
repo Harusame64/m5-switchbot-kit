@@ -10,8 +10,8 @@ const web = new URL('../web/', import.meta.url);
 const SITE = 'https://harusame64.github.io/m5-switchbot-kit/', REPO = 'https://github.com/Harusame64/m5-switchbot-kit';
 const PAGES = ['index', 'install', 'official', 'terms', 'privacy', 'licenses'];
 const WORDS = {
-  ja: { skip: '本文へ', other: 'English', install: '書き込む', official: '正規の配布元', terms: '利用条件・免責事項', privacy: 'プライバシーポリシー', licenses: 'ライセンス', menu: 'メニュー', about: 'このサイトについて', by: '非公式の個人プロジェクトです。SwitchBot 社、M5Stack 社とは関係ありません。' },
-  en: { skip: 'To the text', other: '日本語', install: 'Install', official: 'Official source', terms: 'Terms of use', privacy: 'Privacy policy', licenses: 'Licenses', menu: 'Menu', about: 'About this site', by: 'An unofficial project by one person, with no connection to SwitchBot or M5Stack.' },
+  ja: { skip: '本文へ', other: 'English', install: '書き込む', official: '正規の配布元', terms: '利用条件・免責事項', privacy: 'プライバシーポリシー', licenses: 'ライセンス', menu: 'メニュー', about: 'このサイトについて', by: '個人開発の非公式プロジェクトです。M5Stack 社、SwitchBot 社とは関係ありません。M5Stack、SwitchBot は各社の商標です。' },
+  en: { skip: 'To the text', other: '日本語', install: 'Install', official: 'Official source', terms: 'Terms of use', privacy: 'Privacy policy', licenses: 'Licenses', menu: 'Menu', about: 'About this site', by: 'This is an unofficial personal project, not affiliated with M5Stack or SwitchBot. M5Stack and SwitchBot are trademarks of their owners.' },
 };
 // GitHub Pages sends no headers of ours, so this is in the page. Scripts and data come from this site only
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
@@ -45,7 +45,7 @@ ${page == 'install' ? '<dialog id="d" aria-labelledby="dh"></dialog>' : ''}</bod
 }
 // The first page only leads to the one in the language of the browser
 fs.writeFileSync(path.join(out, 'index.html'), `${head('en', 'm5-switchbot-kit', 'Runs automations for SwitchBot plugs and Bots on one small M5Stack device.', 'index', '')}
-<script src="language.js"></script></head><body><main><h1>m5-switchbot-kit</h1><p><a class="go" href="ja/" lang="ja" hreflang="ja">日本語</a> <a class="go" href="en/">English</a></p></main></body></html>
+<script src="language.js"></script></head><body><main><h1>m5-switchbot-kit</h1><p><a class="go" href="ja/" lang="ja" hreflang="ja">日本語</a> <a class="go" href="en/">English</a></p></main><footer><p lang="ja">${WORDS.ja.by}</p><p>${WORDS.en.by}</p></footer></body></html>
 `);
 fs.writeFileSync(path.join(out, 'language.js'), "location.replace(/^ja/.test(navigator.language) ? 'ja/' : 'en/');\n");
 for (const name of ['install.js', 'site.css', 'atoms3r.png', 'atom-matrix.svg', 'INSTALL-PAGE-LICENSES.txt']) fs.copyFileSync(new URL(name, web), path.join(out, name));
