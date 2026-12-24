@@ -47,7 +47,7 @@ const T = {
 // `usb`: the chips between USB and the processor, so that the list shows little else
 const DEV = {
   atoms3r: { name: 'ATOMS3R', chip: 's3', shown: 'USB JTAG/serial debug unit', usb: [0x303a] },
-  'atom-matrix': { name: 'ATOM Matrix', chip: 'esp32', shown: /Windows/.test(navigator.userAgent) ? 'USB Serial Port' : 'M5stack', usb: [0x0403, 0x1a86, 0x10c4] },
+  'atom-matrix': { name: 'ATOM Matrix', chip: 'esp32', shown: 'M5stack', usb: [0x0403, 0x1a86, 0x10c4] },
   'esp32-devkit': { name: 'ESP32', chip: 'esp32', shown: 'CP2102 USB to UART Bridge', usb: [0x10c4, 0x1a86, 0x0403, 0x067b] },
 };
 const README = { ja: 'https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方', en: 'https://github.com/Harusame64/m5-switchbot-kit#start' };
