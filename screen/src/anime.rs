@@ -14,7 +14,17 @@ const BREATH: (usize, usize) = (50, 96);
 
 fn color(colors: &[u8], i: u8) -> Rgb {
     let i = usize::from(i) * 3;
-    [colors[i], colors[i + 1], colors[i + 2]]
+    strong([colors[i], colors[i + 1], colors[i + 2]])
+}
+
+/// The display shows soft colors whitish and bluish: more color, more contrast and a little more red
+fn strong(c: Rgb) -> Rgb {
+    let grey = (i32::from(c[0]) * 77 + i32::from(c[1]) * 150 + i32::from(c[2]) * 29) >> 8;
+    core::array::from_fn(|i| {
+        let color = grey + (i32::from(c[i]) - grey) * 118 / 100;
+        let contrast = 105 + (color - 105) * 120 / 100 - 10;
+        (contrast * [107, 94, 92][i] / 100).clamp(0, 255) as u8
+    })
 }
 
 /// Without the light of the stove. Only a little: the display itself is bluish, and more left no color in the face
