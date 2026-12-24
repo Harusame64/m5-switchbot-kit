@@ -17,11 +17,11 @@ fn color(colors: &[u8], i: u8) -> Rgb {
     [colors[i], colors[i + 1], colors[i + 2]]
 }
 
-/// Without the light of the stove
+/// Without the light of the stove. Only a little: the display itself is bluish, and more left no color in the face
 fn cool(c: Rgb) -> Rgb {
     let grey = (u32::from(c[0]) * 77 + u32::from(c[1]) * 150 + u32::from(c[2]) * 29) >> 8;
     let blue = [grey * 60 / 100, grey * 76 / 100, grey];
-    core::array::from_fn(|i| ((u32::from(c[i]) * 45 + blue[i] * 55) / 100) as u8)
+    core::array::from_fn(|i| ((u32::from(c[i]) * 80 + blue[i] * 20) / 100) as u8)
 }
 
 pub(crate) fn draw(to: &mut Band, t: f32, hour: f32, lit: f32, cold: bool, on: bool) {

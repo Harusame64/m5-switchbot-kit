@@ -158,8 +158,9 @@ fn number(to: &mut Band, deci_c: Option<i16>, x: i32, y: i32, c: Rgb) {
     }
     digit(tenth, at + 5, y + 7, 2);
     to.rect(at, y + 18, 3, 3, c);
-    for (i, j) in [(18, 0), (16, 2), (20, 2), (18, 4)] {
-        to.rect(at + i, y + j, 2, 2, c);
+    // The degree sign: a ring, 7 wide and 2 thick, without its corners. A diamond of blocks looked like a plus
+    for (i, j, w, h) in [(17, 0, 5, 1), (16, 1, 7, 1), (16, 2, 2, 3), (21, 2, 2, 3), (16, 5, 7, 1), (17, 6, 5, 1)] {
+        to.rect(at + i, y + j, w, h, c);
     }
 }
 
