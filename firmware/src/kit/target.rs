@@ -6,6 +6,7 @@ use std::sync::{Mutex, PoisonError};
 
 use sbl_base::{hex, uptime_ms, Chosen, Move, Phase, Picture};
 use sbl_core::art::{self, Look};
+use sbl_core::screen::Card;
 
 use crate::condition;
 
@@ -81,8 +82,13 @@ pub fn shows_main() -> bool {
     i == 0 && all().next().is_none_or(|c| !c.bot)
 }
 
-/// None if nothing is picked
+/// The same as [`card`], for the LEDs
 pub fn picture() -> Option<Picture> {
+    card().map(|c| art::card(c.bot, c.look, c.i.into(), c.of.into(), c.age))
+}
+
+/// None if nothing is picked
+pub fn card() -> Option<Card> {
     let p = picked()?;
     let Chosen { mac, bot } = all().nth(p.i.into())?;
     let device = sbl_base::device(mac);
@@ -95,8 +101,12 @@ pub fn picture() -> Option<Picture> {
         (_, Some(true)) => Look::On,
         (_, Some(false)) => Look::Ready,
     };
-    // One more dot for the address
-    Some(art::card(bot, look, p.i.into(), all().count() + 1, uptime_ms().wrapping_sub(p.since)))
+    let deci_w = device.and_then(|d| d.plug).map_or(0, |p| p.deci_w);
+    let age = uptime_ms().wrapping_sub(p.since);
+    // Once it has come in, fewer steps: a display draws anew for each
+    let age = if age < 300 { age } else { age / 66 * 66 };
+    // One more for the address
+    Some(Card { bot, look, i: p.i, of: all().count() as u8 + 1, deci_w, age })
 }
 
 /// In the order of picking

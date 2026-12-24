@@ -246,7 +246,7 @@ fn run(
             let view = idle.view.filter(|_| leds.lcd.is_some() && !dark && !resting).and_then(|f| f(ms));
             leds.display(&match &view {
                 _ if dark || resting => Scene::Off,
-                Some(v) => Scene::View(*v),
+                Some(v) => *v,
                 None if lit.is_none_or(|at| ms.wrapping_sub(at) > BLACK_MS) => Scene::Off,
                 None => Scene::Picture(&picture),
             });

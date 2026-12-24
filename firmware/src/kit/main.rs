@@ -5,7 +5,7 @@ mod condition;
 mod report;
 mod target;
 
-use sbl_base::{art, cloud, Task};
+use sbl_base::{art, cloud, Scene, Task};
 
 static APP: sbl_base::App = sbl_base::App {
     init: |store| {
@@ -46,9 +46,13 @@ fn picture(ms: u32) -> sbl_base::Picture {
     target::picture().unwrap_or_else(|| art::paint(art::chosen().unwrap_or(sbl_core::art::Art::Face), ms, condition::now))
 }
 
-/// On a display. A plug that was picked by shaking, or a Bot, is shown like on the LEDs: the views show the main plug
-fn view(ms: u32) -> Option<sbl_base::DisplayView> {
-    if target::shows_main() { art::view(ms, condition::now) } else { None }
+/// On a display. The views show the main plug by themselves. A plug that was picked by shaking, or a Bot, gets a card
+fn view(ms: u32) -> Option<Scene<'static>> {
+    if art::has_view() && target::shows_main() {
+        art::view(ms, condition::now).map(Scene::View)
+    } else {
+        target::card().map(Scene::Card)
+    }
 }
 
 fn main() -> anyhow::Result<()> {

@@ -1,6 +1,7 @@
 //! Draws a scene for a display of 128x128, a band of a few lines at a time: the whole of it would take 32 KB.
 #![cfg_attr(not(test), no_std)]
 mod anime;
+mod card;
 mod look;
 
 use core::convert::Infallible;
@@ -33,7 +34,7 @@ pub fn draw<E>(scene: &Scene, band: &mut [u8; BAND_BYTES], mut send: impl FnMut(
     let _ = match scene {
         Scene::Setup(password) => write!(text, "WIFI:T:WPA;S:{SETUP_SSID};P:{password};;"),
         Scene::Address(ip) => write!(text, "http://{ip}/"),
-        Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Off => Ok(()),
+        Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Card(_) | Scene::Off => Ok(()),
     };
     let qr = if text.len == 0 {
         None
@@ -74,6 +75,7 @@ fn scene_on(to: &mut Band, scene: &Scene, qr: Option<&QrCode>) -> Result<(), Inf
             look::draw(to, v);
             Ok(())
         }
+        Scene::Card(c) => card::draw(to, c),
         Scene::Off => to.clear(Rgb565::BLACK),
     }
 }
@@ -229,7 +231,7 @@ impl Write for Line {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sbl_core::screen::{Feast, Look, Season, View};
+    use sbl_core::screen::{Card, Feast, Look, Season, View};
 
     /// The whole display, 8 bits a color. Saved as a picture to look at if SBL_SHOTS names a folder
     fn shot(name: &str, scene: Scene) -> Vec<[u8; 3]> {
@@ -280,6 +282,23 @@ mod tests {
         assert_eq!(s[64 * SIDE + 64], [0; 3]);
         assert!(shot("off", Scene::Off).iter().all(|p| *p == [0; 3]));
         shot("offline", Scene::Offline);
+    }
+
+    #[test]
+    fn what_the_button_operates() {
+        use sbl_core::art::Look::{Busy, Lost, On, Ready};
+        let mut seen: Vec<Vec<[u8; 3]>> = Vec::new();
+        for bot in [false, true] {
+            for look in [Ready, On, Busy, Lost].into_iter().filter(|l| !(bot && *l == On)) {
+                let card = Card { bot, look, i: bot.into(), of: 3, deci_w: 235, age: 1_130 };
+                let a = shot(&format!("card-{bot}-{look:?}"), Scene::Card(card));
+                assert!(seen.iter().all(|b| a.iter().zip(b).filter(|(a, b)| a != b).count() > 500));
+                seen.push(a);
+                for (i, of, age, deci_w) in [(0, 1, 0, 0), (7, 8, 100, u16::MAX), (200, 255, u32::MAX, 5), (0, 0, 2_400, 9)] {
+                    shot("other", Scene::Card(Card { bot, look, i, of, deci_w, age }));
+                }
+            }
+        }
     }
 
     #[test]

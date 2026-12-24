@@ -138,6 +138,11 @@ pub fn view(ms: u32, now: fn() -> Now) -> Option<View> {
     Some(STAGE.lock().unwrap_or_else(PoisonError::into_inner).view(look, season(), ms, on, deci_c, minute, date))
 }
 
+/// Whether a display has a picture of its own
+pub fn has_view() -> bool {
+    Look::from_code(LOOK.load(Relaxed)).is_some()
+}
+
 fn season() -> Option<Season> {
     Season::from_code(SEASON.load(Relaxed))
 }

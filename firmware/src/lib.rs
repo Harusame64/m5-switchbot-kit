@@ -43,7 +43,7 @@ pub use control::{Store, MAX_DEVICES, PLUGS};
 pub use settings::Setting;
 pub use ui::{show_address, Picture, MAX_BRIGHTNESS};
 pub use sbl_core::pulse::Phase;
-pub use sbl_core::screen::View as DisplayView;
+pub use sbl_core::screen::Scene;
 pub use sbl_core::table::Device;
 pub use choose::{allowed, bot_allowed, chosen};
 pub use sbl_core::choice::Chosen;
@@ -107,7 +107,7 @@ pub struct Idle {
     pub paint: fn(u32) -> Picture,
     /// What a display (on devices which have one) shows instead, asked more often than `paint`.
     /// None: the same as the LEDs
-    pub view: Option<fn(u32) -> Option<DisplayView>>,
+    pub view: Option<fn(u32) -> Option<Scene<'static>>>,
 }
 
 pub struct Task {

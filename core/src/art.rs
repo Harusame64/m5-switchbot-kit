@@ -432,7 +432,7 @@ impl Text {
 const DIGITS: [u16; 10] = [31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695];
 
 /// How the thing on a [`card`] is doing
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Look {
     /// A plug that is OFF, or a Bot ready to press
     Ready,

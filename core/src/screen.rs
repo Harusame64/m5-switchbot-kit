@@ -14,9 +14,24 @@ pub enum Scene<'a> {
     Picture(&'a crate::art::Picture),
     /// A picture made for the display
     View(View),
+    /// What the button operates, while the device is being handled
+    Card(Card),
     /// Nothing for a while, so the light behind the display goes off. Not the same as a black picture:
     /// some of the pictures blink
     Off,
+}
+
+/// See [`crate::art::card`], which shows the same on LEDs
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Card {
+    pub bot: bool,
+    pub look: crate::art::Look,
+    /// Which one it is, of how many
+    pub i: u8,
+    pub of: u8,
+    pub deci_w: u16,
+    /// Since it was picked (ms)
+    pub age: u32,
 }
 
 /// The pictures made for the display
