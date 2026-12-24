@@ -228,8 +228,8 @@ impl Stage {
             Look::Game => 1,
             Look::Rabbits if on => 33,
             Look::Train if on => 1,
-            _ => 66,
             Look::Anime if on => 1,
+            _ => 66,
         };
         let ms = ms % 14_400_000 / every * every;
         let season = season.unwrap_or(Season::of(date));
@@ -303,6 +303,9 @@ mod tests {
         let mut s = Stage::new();
         let quiet: Vec<_> = (0..100).map(|i| s.view(Look::Room, Pet::Cat, None, i * 10, true, None, None, None)).collect();
         assert_eq!(quiet.iter().zip(&quiet[1..]).filter(|(a, b)| a != b).count(), 15);
+        // The character moves smoothly only while it is ON
+        let many = |on| (0..99u32).map(|i| Stage::new().view(Look::Anime, Pet::Cat, None, i * 10, on, None, None, None).ms).collect::<std::collections::HashSet<_>>().len();
+        assert_eq!((many(true), many(false)), (99, 15));
         let mut s = Stage::new();
         let mut at = |ms, on| s.view(Look::Game, Pet::Cat, None, ms, on, Some(215), None, None);
         at(15_300, false);
