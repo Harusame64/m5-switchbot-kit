@@ -17,13 +17,14 @@ fn color(colors: &[u8], i: u8) -> Rgb {
     strong([colors[i], colors[i + 1], colors[i + 2]])
 }
 
-/// The display shows soft colors whitish and bluish: more color, more contrast and a little more red
+/// The display shows light colors almost white, and all a little blue. So the light ones are sent darker, which leaves room for their
+/// color, and with less blue. On a PC this looks too orange
 fn strong(c: Rgb) -> Rgb {
     let grey = (i32::from(c[0]) * 77 + i32::from(c[1]) * 150 + i32::from(c[2]) * 29) >> 8;
     core::array::from_fn(|i| {
-        let color = grey + (i32::from(c[i]) - grey) * 118 / 100;
-        let contrast = 105 + (color - 105) * 120 / 100 - 10;
-        (contrast * [107, 94, 92][i] / 100).clamp(0, 255) as u8
+        let color = (grey + (i32::from(c[i]) - grey) * 125 / 100).clamp(0, 255);
+        let darker = (color * color / 255 * 80 + color * 20) / 100;
+        (darker * [100, 86, 74][i] / 100) as u8
     })
 }
 
@@ -31,7 +32,7 @@ fn strong(c: Rgb) -> Rgb {
 fn cool(c: Rgb) -> Rgb {
     let grey = (u32::from(c[0]) * 77 + u32::from(c[1]) * 150 + u32::from(c[2]) * 29) >> 8;
     let blue = [grey * 60 / 100, grey * 76 / 100, grey];
-    core::array::from_fn(|i| ((u32::from(c[i]) * 80 + blue[i] * 20) / 100) as u8)
+    core::array::from_fn(|i| ((u32::from(c[i]) * 90 + blue[i] * 10) / 100) as u8)
 }
 
 pub(crate) fn draw(to: &mut Band, t: f32, hour: f32, lit: f32, cold: bool, on: bool) {
