@@ -8,7 +8,7 @@ const T = {
   ja: {
     title: 'm5-switchbot-kit を書き込む', cannot: 'このブラウザでは書き込めません。パソコンの Chrome か Edge で開いてください。',
     pick: n => `${n} に書き込みます`, steps: n => ['下の「機器の一覧を開く」を押す', `出てきた一覧で <b>${n}</b> を選び、「接続」を押す`], open: '機器の一覧を開く', stop: 'やめる',
-    pickNote: 'まだ何も書き込みません。名前が違っても、1つだけならそれが本体です（「ペア設定済み」でも構いません）。',
+    pickNote: 'まだ何も書き込みません。一覧の名前が違っていても、1つだけならそれを選びます（「ペア設定済み」でも構いません）。合っているかは、次の画面で確かめます。',
     none: '本体が選ばれませんでした', noneText: '一覧に出なかったときは、次を確かめてください。', noneList: ['充電専用のケーブルでは出ません', 'Mac では、アクセサリの接続を許可しましたか'], again: 'もう一度', all: 'すべて表示',
     allNote: 'それでも出ないときは「すべて表示」を押し、ケーブルを抜くと消える名前を選んでください。',
     busy: '本体に接続できません', busyText: 'ほかのタブやソフトが本体を使っています。閉じてから、やり直してください。',
@@ -25,7 +25,7 @@ const T = {
   en: {
     title: 'Install m5-switchbot-kit', cannot: 'This browser is not supported. Open this page in Chrome or Edge on a computer.',
     pick: n => `Install on ${n}`, steps: n => ['Press “Open the list of devices” below', `In the list, pick <b>${n}</b> and press “Connect”`], open: 'Open the list of devices', stop: 'Cancel',
-    pickNote: 'Nothing is written yet. If there is only one item, pick it, even if the name is different or it says “Paired”.',
+    pickNote: 'Nothing is written yet. If there is only one item, pick it, even if the name is different or it says “Paired”. The next step checks that it is the right device.',
     none: 'No device was picked', noneText: 'If your device was not in the list, check these:', noneList: ['Cables that only charge do not work', 'On a Mac, did you allow the accessory to connect?'], again: 'Try again', all: 'Show all',
     allNote: 'Still missing? Press “Show all” and pick the name that disappears when you unplug the cable.',
     busy: 'Cannot connect to the device', busyText: 'Another tab or program is using it. Close it and try again.',
@@ -123,12 +123,24 @@ const write = async (port, dev, erase) => {
   w.render = () => null; // its window, in English and with more questions
   w.port = port; w.manifestPath = dev + '.json';
   // It does not wait for its own writing, so what goes wrong there, such as a cable pulled while erasing, comes only here
-  const lost = e => { if (!/^(finished|error)$/.test(w._installState?.state)) { e.preventDefault(); w._installState = { state: 'error', message: String(e.reason?.message || e.reason), details: {} } } };
+  let left = false; // it stopped without letting go of the port
+  const lost = e => {
+    const state = w._installState?.state;
+    if (/^(finished|error)$/.test(state)) return;
+    e.preventDefault(); left = true;
+    // While preparing it only loads the files
+    w._installState = { state: 'error', message: String(e.reason?.message || e.reason), details: state == 'preparing' ? { error: 'failed_firmware_download' } : {} };
+  };
+  delete window.esploader; // the one of the time before
   addEventListener('unhandledrejection', lost);
   document.body.append(w);
   try {
     bar(L.prepare, L.writingText);
-    for (let i = 0; !w._manifest; i++) { if (w._error || i > 100) return { why: 'load', text: w._error || '' }; await wait(100) }
+    for (let i = 0; !w._manifest; i++) {
+      if (!port.readable) return { why: 'failedText', text: '' };
+      if (w._error || i > 100) return { why: 'load', text: w._error || '' };
+      await wait(100);
+    }
     w._startInstall(erase);
     w._confirmInstall().catch(e => { w._installState = { state: 'error', message: String(e), details: {} } });
     for (;;) {
@@ -139,7 +151,11 @@ const write = async (port, dev, erase) => {
       if (s?.state == 'finished') { for (let i = 0; !port.readable && i < 30; i++) await wait(100); return null }
       await wait(150);
     }
-  } finally { removeEventListener('unhandledrejection', lost); w.remove(); document.body.style.overflow = ''; delete box.dataset.bar }
+  } finally {
+    // Otherwise the port stays open, and trying again fails. It can wait forever, therefore not longer than 2 s
+    if (left) await Promise.race([window.esploader?.transport.disconnect().catch(() => {}), wait(2000)]);
+    removeEventListener('unhandledrejection', lost); w.remove(); document.body.style.overflow = ''; delete box.dataset.bar;
+  }
 };
 
 const pick = async dev => {
