@@ -21,7 +21,7 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 
   ![Three ATOMS3R with the room, the game and the character](docs/images/atoms3r.png)
 
-  ![The room, the game, the fish tank and the train in spring, summer, autumn and winter](docs/images/seasons.gif)
+  ![The room, the rabbits, the fish tank and the train in spring, summer, autumn and winter](docs/images/seasons.gif)
 
 - **The web page** is in English and Japanese, and made for phones.
 

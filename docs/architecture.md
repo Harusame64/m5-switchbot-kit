@@ -196,7 +196,7 @@ bytes that an older version wrote. So check everything you read, and return `Non
 | Automations | 4, each with 3 conditions for ON and 2 for OFF | `kit_core/src/row.rs` |
 | Devices in the list | 16 | `firmware/src/control.rs` (`MAX_DEVICES`) |
 | A timed ON | 10 seconds to 60 minutes, may be extended | `core/src/pulse.rs` |
-| Firmware size | 1.9 MB | `firmware/partitions.csv` |
+| Firmware size | 1.9 MB, 3.8 MB on the ATOMS3R | `firmware/partitions.csv`, `partitions-s3r.csv` |
 | Free memory (KIT, ATOM Matrix) | about 100 KB, and about 80 KB with several browsers | `/api/status` shows it |
 
 Firmware is updated over USB. There is no update over Wi-Fi.

@@ -81,7 +81,7 @@ const RED: Rgb = [16, 0, 0];
 
 const TICK_MS: u64 = 30;
 /// Drawing on a display needs more
-const STACK: usize = if cfg!(esp32s3) { 12 * 1024 } else { if cfg!(esp32s3) { 8192 } else { 4096 } };
+const STACK: usize = if cfg!(esp32s3) { 12 * 1024 } else { 4096 };
 /// How long the idle picture stays on after a press at night
 const WAKE_MS: u32 = 10_000;
 /// A picture that is black for longer than this is none (some blink for 2 s): the light of a display goes off

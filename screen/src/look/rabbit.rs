@@ -142,6 +142,7 @@ const HOP_LOP: [&[u8]; 8] = [
 ];
 const LOAF: [&[u8]; 7] = [b"........hhhh..", b".....pphhhhhh.", b"..oohhphhhhhh.", b".oooooohhheeh.", b"woooooohhhhhhp", b"wwoooooohbbh..", b".oooooooooo..."];
 
+#[allow(clippy::too_many_arguments)]
 fn small(to: &mut Band, pet: Pet, x: i32, y: i32, left: bool, asleep: bool, shut: bool, c: &impl Fn(u32) -> Rgb) {
     let f = fur(pet);
     let rows: &[&[u8]] = if asleep { &LOAF } else if f.lop { &HOP_LOP } else { &HOP };

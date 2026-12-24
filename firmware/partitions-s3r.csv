@@ -1,0 +1,6 @@
+# For the ATOMS3R, whose pictures need more room. The same as partitions.csv, but without app1, which nothing uses
+nvs,      data, nvs,     0x9000,  0x5000,
+otadata,  data, ota,     0xe000,  0x2000,
+app0,     app,  ota_0,   0x10000, 0x3C0000,
+store,    data, spiffs,  0x3D0000,0x20000,
+coredump, data, coredump,0x3F0000,0x10000,

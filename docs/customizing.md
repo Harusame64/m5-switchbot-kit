@@ -57,7 +57,7 @@ If `SBL_PLUGS` is missing, no plug can be operated. If the file is missing, the 
 ```sh
 cd firmware
 espflash flash --partition-table partitions.csv target/sbl-firmware.elf        # ATOM Matrix
-espflash flash --partition-table partitions.csv target/sbl-firmware-s3r.elf    # ATOMS3R
+espflash flash --partition-table partitions-s3r.csv target/sbl-firmware-s3r.elf # ATOMS3R
 espflash flash --partition-table partitions.csv target/sbl-firmware-devkit.elf # another board with an ESP32
 ```
 
@@ -149,7 +149,7 @@ No color value may be above `MAX` (20 of 255). Otherwise the device gets hot whe
 
 ### A new picture for the display
 
-The scenes of the ATOMS3R (room, game, tank, train, anime) are in `screen/src/look.rs`, `look/` and `anime.rs`. They are drawn anew for every frame, from the
+The scenes of the ATOMS3R (room, game, tank, train, rabbits, anime) are in `screen/src/look.rs`, `look/` and `anime.rs`. They are drawn anew for every frame, from the
 time, the temperature and the state of the plug. You can see them without a device. This writes a picture file for each scene to the
 folder `shots`:
 

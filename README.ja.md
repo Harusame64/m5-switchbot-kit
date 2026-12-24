@@ -18,7 +18,7 @@ SwitchBot の温湿度計やセンサーの値を Bluetooth で読み取り、�
 
   ![ATOMS3R の実機。部屋、ゲーム、キャラクターの絵](docs/images/atoms3r.png)
 
-  ![部屋、ゲーム、水槽、車窓の絵。春夏秋冬で変わる](docs/images/seasons.gif)
+  ![部屋、うさぎの丘、水槽、車窓の絵。春夏秋冬で変わる](docs/images/seasons.gif)
 
 - **日本語・英語対応**: 画面は日本語と英語に対応しており、スマホ向けに作っています。
 

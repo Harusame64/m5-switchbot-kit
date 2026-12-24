@@ -14,20 +14,20 @@ out=$dist/unchecked
 rm -rf $out
 mkdir $out
 trap 'rm -rf "$out"' EXIT
-one() { # name, chip, flash size, ELF
+one() { # name, chip, flash size, ELF, partitions
     # A build that failed leaves the ELF of an earlier one behind
     [ -f "target/$4" ] || { echo "$4 not found: build it first"; exit 1; }
     while IFS= read -r file; do
         [ "$file" != build.rs ] || continue # build.sh touches it each time
         if [ "$file" -nt "target/$4" ]; then echo "$4 is older than $file: build it again"; exit 1; fi
     done < <(git ls-files -- . ../core ../kit_core ../heater_core ../screen ../build.sh ../release.env)
-    espflash save-image --merge --skip-padding --chip "$2" --flash-size "$3" --partition-table partitions.csv "target/$4" "$out/m5-switchbot-kit-$1.bin" > /dev/null
-    # From app0 of partitions.csv on. There are no updates over Wi-Fi, so app1 is never the one that runs
+    espflash save-image --merge --skip-padding --chip "$2" --flash-size "$3" --partition-table "$5" "target/$4" "$out/m5-switchbot-kit-$1.bin" > /dev/null
+    # From app0 on, which begins at the same place in all of them. There are no updates over Wi-Fi, so app1 is never the one that runs
     tail -c +$((0x10000 + 1)) "$out/m5-switchbot-kit-$1.bin" > "$out/m5-switchbot-kit-$1-update.bin"
 }
-one atom-matrix esp32 4mb sbl-firmware-release.elf
-one atoms3r esp32s3 8mb sbl-firmware-s3r-release.elf
-one esp32-devkit esp32 4mb sbl-firmware-devkit-release.elf
+one atom-matrix esp32 4mb sbl-firmware-release.elf partitions.csv
+one atoms3r esp32s3 8mb sbl-firmware-s3r-release.elf partitions-s3r.csv
+one esp32-devkit esp32 4mb sbl-firmware-devkit-release.elf partitions.csv
 bad=0
 check() { # what, pattern (fixed text)
     if grep -aqF -- "$2" $out/m5-switchbot-kit-*.bin; then echo "PRIVATE: $1"; bad=1; fi

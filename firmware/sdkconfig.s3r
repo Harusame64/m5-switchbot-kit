@@ -3,3 +3,6 @@ CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 # The USB port is the chip's own
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_BT_CTRL_BLE_MAX_ACT=3
+# For the pictures: a third less time for each. The program is read from the flash, so a larger cache helps as much as the speed
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
