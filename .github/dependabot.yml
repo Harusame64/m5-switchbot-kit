@@ -1,0 +1,14 @@
+# Once a month, one pull request for each group. Fixes of known security problems come at once, whatever is written here.
+# Not covered: ESP Web Tools (pinned in tools/install-page.sh), ESP-IDF and the Rust toolchain for the ESP32
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: cargo
+    directories: [/, /firmware]
+    schedule: { interval: monthly }
+    groups:
+      crates: { patterns: ["*"], update-types: [minor, patch] }
