@@ -47,7 +47,8 @@ The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for n
 
 ## Start
 
-1. [Download one file and write it to the device from your browser](docs/install.md). You can also
+1. Open the [install page](https://harusame64.github.io/m5-switchbot-kit/en/install.html) and write it from your browser. You can also
+   [download a file and write it yourself](docs/install.md), or
    [build it yourself](docs/customizing.md#build-and-flash).
 2. The device opens a Wi-Fi network called `m5-switchbot-kit` and shows its password on the LEDs or the display. Join it with your
    phone and enter your home Wi-Fi.

@@ -1,0 +1,23 @@
+<!-- 正規の配布元 | m5-switchbot-kit の正規の配布元と、ファイルが本物かを確かめる方法。 -->
+<h1>正規の配布元</h1>
+<p>m5-switchbot-kit を配っているのは、次の2か所だけです。</p>
+<table>
+<tr><th scope="row">このサイト</th><td class="url">https://harusame64.github.io/m5-switchbot-kit/</td></tr>
+<tr><th scope="row">GitHub</th><td class="url">https://github.com/Harusame64/m5-switchbot-kit</td></tr>
+</table>
+<p>書き込む前に、ブラウザのアドレス欄を見て、<b>harusame64.github.io/</b> の最後の「/」まで同じか確かめてください（先頭の https:// は表示されないことがあります）。見た目がそっくりなページは、誰にでも作れます。</p>
+<h2>こう言われたら偽物です</h2>
+<ul>
+<li>お金を払うように言われる</li>
+<li>SwitchBot のアカウントやパスワードを聞かれる</li>
+<li>パソコンやスマホにアプリを入れるように言われる</li>
+</ul>
+<p>Wi-Fi のパスワードを入れるのは、本体が出す Wi-Fi（<code>m5-switchbot-kit</code>）につないで開く画面だけです。このサイトで聞くことはありません。</p>
+<h2>ファイルが本物か確かめる</h2>
+<p>配布ファイルは GitHub の上で、公開しているソースから作り、「このリポジトリで作った」という証明を付けています。<a href="https://cli.github.com/">GitHub CLI</a> があれば、<a href="https://github.com/Harusame64/m5-switchbot-kit/releases/latest">ダウンロードしたファイル</a>を次のように確かめられます。</p>
+<pre><code>gh attestation verify m5-switchbot-kit-atoms3r.bin --repo Harusame64/m5-switchbot-kit</code></pre>
+<p><a href="install.html">書き込みのページ</a>が書き込むのは、そのファイルを設定の場所を避けて分けたものです。<a href="../SHA256SUMS">SHA-256 の一覧</a>と、同じ証明があります。</p>
+<p>証明で分かるのは「どこで、どのソースから作られたか」です。不具合がないことの証明ではありません。</p>
+<h2>改造版について</h2>
+<p>ライセンス（MIT）のとおり、改造も再配布も自由です。ただ、使う人が取り違えないように、別の名前を付け、このプロジェクトの公式版ではないことを書いてください。</p>
+<p>偽のページを見つけたら、<a href="https://github.com/Harusame64/m5-switchbot-kit/issues">GitHub の Issues</a> で教えてください。</p>

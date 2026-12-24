@@ -1,5 +1,6 @@
 #!/bin/bash
-# Makes the page that installs the kit with one button, in dist/page/, from the files of tools/release.sh. Run that first.
+# Makes the site, with the page that installs the kit with one button, in dist/page/, from the files of tools/release.sh.
+# Run that first. The pages themselves are made by tools/site.mjs.
 # To try it: python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/page, then http://localhost:8000/ in Chrome or Edge
 #
 # The same button is for the first time and for an update, so the settings (nvs, 0x9000 to 0xDFFF) are never written. Neither
@@ -54,11 +55,9 @@ END
 one atom-matrix ESP32 0x1000
 one atoms3r ESP32-S3 0x0
 one esp32-devkit ESP32 0x1000
-cp web/install.html "$page/index.html"
-cp web/install.js web/atoms3r.png "$page/"
+node tools/site.mjs "$page"
 # What install.js begins with
 for f in $(sed -n "s|^import .\./\(esp-web-tools/[^']*\).*|\1|p" web/install.js); do [ -f "$page/$f" ] || { echo "no $f"; exit 1; }; done
-cp LICENSE THIRD-PARTY-LICENSES.txt "$page/"
 cd "$page"
 sha ./*.bin > SHA256SUMS
 ls -l

@@ -23,7 +23,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal --component clippy
       - run: cargo +stable test --locked --workspace
       # Allowed: chunks_exact says the same as as_chunks, and we use it everywhere
@@ -33,9 +33,10 @@ jobs:
     # The pages and the tools: nothing else would notice a mistake in them before a browser or a user does
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: node tools/check-pages.mjs
       - run: node --check --input-type=module < web/install.js
+      - run: mkdir site && node tools/site.mjs site
       - run: shellcheck --severity=error build.sh tools/*.sh
       - run: pipx run ruff==0.17.8 check --line-length 128 tools screen/art
 
@@ -48,7 +49,7 @@ jobs:
         board: ["", s3r, devkit]
     runs-on: ubuntu-latest
     steps: &build
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools
         run: |
           rustup toolchain install stable --profile minimal

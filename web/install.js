@@ -6,7 +6,8 @@ import './esp-web-tools/install-dialog-ChRWE6GU.js';
 const $ = id => document.getElementById(id), box = $('d'), wait = ms => new Promise(r => setTimeout(r, ms));
 const T = {
   ja: {
-    title: 'm5-switchbot-kit を書き込む', cannot: 'このブラウザでは書き込めません。パソコンの Chrome か Edge で開いてください。',
+    cannot: 'このブラウザでは書き込めません。パソコンの Chrome か Edge で開いてください。',
+    framed: '安全のため、ほかのサイトの中に表示されたときは書き込めません。https://harusame64.github.io/m5-switchbot-kit/ を直接開いてください。',
     pick: n => `${n} に書き込みます`, steps: n => ['下の「機器の一覧を開く」を押す', `出てきた一覧で <b>${n}</b> を選び、「接続」を押す`], open: '機器の一覧を開く', stop: 'やめる',
     pickNote: 'まだ何も書き込みません。一覧の名前が違っていても、1つだけならそれを選びます（「ペア設定済み」でも構いません）。合っているかは、次の画面で確かめます。',
     none: '本体が選ばれませんでした', noneText: '一覧に出なかったときは、次を確かめてください。', noneList: ['充電専用のケーブルでは出ません', 'Mac では、アクセサリの接続を許可しましたか'], again: 'もう一度', all: 'すべて表示',
@@ -23,7 +24,8 @@ const T = {
     close: '閉じる',
   },
   en: {
-    title: 'Install m5-switchbot-kit', cannot: 'This browser is not supported. Open this page in Chrome or Edge on a computer.',
+    cannot: 'This browser is not supported. Open this page in Chrome or Edge on a computer.',
+    framed: 'For your safety, this does not work inside the page of another site. Open https://harusame64.github.io/m5-switchbot-kit/ itself.',
     pick: n => `Install on ${n}`, steps: n => ['Press “Open the list of devices” below', `In the list, pick <b>${n}</b> and press “Connect”`], open: 'Open the list of devices', stop: 'Cancel',
     pickNote: 'Nothing is written yet. If there is only one item, pick it, even if the name is different or it says “Paired”. The next step checks that it is the right device.',
     none: 'No device was picked', noneText: 'If your device was not in the list, check these:', noneList: ['Cables that only charge do not work', 'On a Mac, did you allow the accessory to connect?'], again: 'Try again', all: 'Show all',
@@ -47,10 +49,7 @@ const DEV = {
   'esp32-devkit': { name: 'ESP32', chip: 'esp32', shown: 'CP2102 USB to UART Bridge', usb: [0x10c4, 0x1a86, 0x0403, 0x067b] },
 };
 const README = { ja: 'https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方', en: 'https://github.com/Harusame64/m5-switchbot-kit#start' };
-let L;
-const say = l => { document.documentElement.lang = l; L = T[l]; document.title = L.title; $('cannot').textContent = L.cannot };
-say(/^ja/.test(navigator.language) ? 'ja' : 'en');
-$('other').onclick = () => say(document.documentElement.lang == 'ja' ? 'en' : 'ja');
+const L = T[document.documentElement.lang];
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Shows a step and gives the name of the button that was pressed. `stop` is also what the Esc key means; without it Esc does nothing
@@ -121,7 +120,7 @@ const bar = (title, text, part) => {
 const write = async (port, dev, erase) => {
   const w = document.createElement('ewt-install-dialog');
   w.render = () => null; // its window, in English and with more questions
-  w.port = port; w.manifestPath = dev + '.json';
+  w.port = port; w.manifestPath = new URL(dev + '.json', import.meta.url).href;
   // It does not wait for its own writing, so what goes wrong there, such as a cable pulled while erasing, comes only here
   let left = false; // it stopped without letting go of the port
   const lost = e => {
@@ -159,7 +158,7 @@ const write = async (port, dev, erase) => {
 };
 
 const pick = async dev => {
-  const d = DEV[dev], li = a => a.map(t => `<li>${t}</li>`).join(''), pic = document.querySelector(`[data-dev="${dev}"]`).closest('.dev').querySelector('img,svg')?.outerHTML || '';
+  const d = DEV[dev], li = a => a.map(t => `<li>${t}</li>`).join(''), pic = document.querySelector(`[data-dev="${dev}"]`).closest('.dev').querySelector('img')?.outerHTML || '';
   let k = await show(`${pic}${L.pick(d.name)}`, `<ol>${li(L.steps(d.shown))}</ol><p><small>${L.pickNote}</small></p>`, { stop: L.stop, open: L.open });
   while (k != 'stop') {
     try { return await navigator.serial.requestPort(k == 'all' ? {} : { filters: d.usb.map(usbVendorId => ({ usbVendorId })) }) } catch (e) { if (e.name != 'NotFoundError') throw e }
@@ -198,12 +197,16 @@ const install = async dev => {
 };
 box.addEventListener('change', e => { if (e.target.id == 'er') { $('kp').textContent = e.target.checked ? L.eraseNote : L.keeps; $('kp').classList.toggle('bad', e.target.checked) } });
 
-const can = 'serial' in navigator && !/Android/.test(navigator.userAgent);
+// Not inside the page of somebody else, who could put something over our buttons. GitHub Pages cannot send the header against that
+const framed = self != top, can = !framed && 'serial' in navigator && !/Android/.test(navigator.userAgent);
+$('cannot').textContent = framed ? L.framed : L.cannot;
 $('cannot').hidden = can;
+const agree = $('agree'), choose = () => { for (const b of document.querySelectorAll('[data-dev]')) b.disabled = !can || !agree.checked; $('first').hidden = !can || agree.checked };
+agree.onchange = choose;
+choose();
 for (const b of document.querySelectorAll('[data-dev]')) {
-  b.disabled = !can;
   b.onclick = async () => {
-    if (job) return;
+    if (job || !agree.checked) return;
     job = true;
     try { await install(b.dataset.dev) } catch (e) { console.error(e); writing = false; await show(L.failed, `<p>${L.failedText}</p><p><small>${esc(e.message || e)}</small></p>`, { stop: L.close }) } finally { job = false; box.close() }
   };

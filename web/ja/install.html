@@ -1,0 +1,26 @@
+<!-- 書き込む | m5-switchbot-kit を、パソコンの Chrome か Edge から M5Stack に書き込みます。 -->
+<h1>M5Stack に書き込む</h1>
+<p>パソコンの Chrome か Edge で使えます。機器を選ぶまで USB には何もせず、読み取った内容をどこかへ送ることもありません。更新しても、設定は残ります。</p>
+<p id="cannot" class="bad" hidden></p>
+<h2>1. USB ケーブルでつなぐ</h2>
+<p>充電専用ではないケーブルを使います。Mac で接続の許可を聞かれたら、許可します。</p>
+<h2>2. 利用条件を確かめる</h2>
+<ul>
+<li>いま本体に入っているソフトは、置き換わります。</li>
+<li>人のいないところで動くと危険なものや、防犯・安全のためには使えません。</li>
+<li>設定画面にパスワードはありません。同じ Wi-Fi の人は誰でも操作できます。</li>
+<li>個人が無償で配っているもので、保証はありません。</li>
+</ul>
+<label class="agree"><input type="checkbox" id="agree" autocomplete="off"><span><a href="terms.html" target="_blank" rel="noopener">利用条件</a>に同意し、<a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>を確認しました</span></label>
+<h2>3. 本体を選ぶ</h2>
+<p id="first" class="sub">上の欄にチェックを入れると、選べるようになります。</p>
+<div class="dev"><img src="../atoms3r.png" width="84" height="83" alt=""><div><h3>ATOMS3R</h3><p>液晶付き</p></div><button data-dev="atoms3r" aria-label="ATOMS3R: 選ぶ" disabled>選ぶ</button></div>
+<div class="dev"><img src="../atom-matrix.svg" width="84" height="84" alt=""><div><h3>ATOM Matrix</h3><p>5×5 の LED 付き</p></div><button data-dev="atom-matrix" aria-label="ATOM Matrix: 選ぶ" disabled>選ぶ</button></div>
+<details><summary>ほかの ESP32 ボード</summary>
+<div class="dev"><div><h3>LED も液晶もないボード</h3><p>初代 ESP32 用。ATOM Matrix には使わないでください</p></div><button data-dev="esp32-devkit" aria-label="ESP32: 選ぶ" disabled>選ぶ</button></div>
+</details>
+<p>あとは画面の案内に答えて、2分ほど待つだけです。初めての場合は、次に <a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/README.ja.md#始め方">Wi-Fi につなぎます</a>。</p>
+<h2>中身は公式ツールです</h2>
+<p>書き込むのは、チップのメーカー Espressif の公式ツール <a href="https://github.com/espressif/esptool-js">esptool-js</a> と、それを組み込んだ ESPHome の <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> です。どちらもオープンソースで、このページは画面を分かりやすくしただけです。</p>
+<p>公式ツールのページから、自分で書き込むこともできます（<a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/docs/install.ja.md">画像付きの手順</a>）。</p>
+<details><summary>人に譲るとき、捨てるとき</summary><p>本体には Wi-Fi のパスワードなどが残っています。もう一度このページで本体を選び、確認の画面で「すべて消してから書き込む」にチェックを入れてください。</p></details>

@@ -1,0 +1,26 @@
+<!-- Install | Install m5-switchbot-kit on an M5Stack device from Chrome or Edge on a computer. -->
+<h1>Install on an M5Stack</h1>
+<p>For Chrome or Edge on a computer. It does nothing with USB until you pick a device, and what it reads is not sent anywhere. Updates keep your settings.</p>
+<p id="cannot" class="bad" hidden></p>
+<h2>1. Connect the USB cable</h2>
+<p>Use a cable that carries data, not one that only charges. If a Mac asks whether to allow the device, allow it.</p>
+<h2>2. Read the terms</h2>
+<ul>
+<li>The software that is on the device now will be replaced.</li>
+<li>Do not use it for things that are dangerous when they run unattended, or for security or safety.</li>
+<li>The settings page has no password. Everybody in the same Wi-Fi can operate your devices.</li>
+<li>It is given away for free by one person, without warranty.</li>
+</ul>
+<label class="agree"><input type="checkbox" id="agree" autocomplete="off"><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">terms of use</a> and have read the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a></span></label>
+<h2>3. Choose your device</h2>
+<p id="first" class="sub">Check the box above first.</p>
+<div class="dev"><img src="../atoms3r.png" width="84" height="83" alt=""><div><h3>ATOMS3R</h3><p>With a display</p></div><button data-dev="atoms3r" aria-label="ATOMS3R: Choose" disabled>Choose</button></div>
+<div class="dev"><img src="../atom-matrix.svg" width="84" height="84" alt=""><div><h3>ATOM Matrix</h3><p>With 5 x 5 LEDs</p></div><button data-dev="atom-matrix" aria-label="ATOM Matrix: Choose" disabled>Choose</button></div>
+<details><summary>Another ESP32 board</summary>
+<div class="dev"><div><h3>No LEDs, no display</h3><p>For the first ESP32. Not for the ATOM Matrix</p></div><button data-dev="esp32-devkit" aria-label="ESP32: Choose" disabled>Choose</button></div>
+</details>
+<p>Then follow the steps on the screen and wait about 2 minutes. First time? Next, <a href="https://github.com/Harusame64/m5-switchbot-kit#start">set up the Wi-Fi</a>.</p>
+<h2>Official tools inside</h2>
+<p>The writing is done by <a href="https://github.com/espressif/esptool-js">esptool-js</a>, the official tool of Espressif, the maker of the chip, in <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> by ESPHome. Both are open source. This page only makes the steps easier.</p>
+<p>Do you prefer the page of the official tool? See the <a href="https://github.com/Harusame64/m5-switchbot-kit/blob/main/docs/install.md">steps with pictures</a>.</p>
+<details><summary>Before you give the device away or throw it away</summary><p>It still holds your Wi-Fi password and more. Choose the device on this page again, and check “Erase everything first” when it asks whether this is the right device.</p></details>
