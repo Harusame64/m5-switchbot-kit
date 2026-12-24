@@ -4,7 +4,8 @@
 #                  wsl bash ./build.sh example fan   (firmware/examples/fan.rs)
 # Output stays on the WSL side (/mnt is slow). Only the ELFs to flash are copied to firmware/target/
 set -e
-. ~/.cargo/env
+# Not there if Rust came from Homebrew or another package manager
+if [ -f ~/.cargo/env ]; then . ~/.cargo/env; else export PATH="$HOME/.cargo/bin:$PATH"; fi
 . ~/export-esp.sh
 export CARGO_TARGET_DIR=~/sbl-target
 # SBL_BOARD=s3r: for the ATOMS3R (ESP32-S3) in place of the ATOM Matrix. In a folder of its own; the ELF names get -s3r
