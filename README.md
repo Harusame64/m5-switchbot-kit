@@ -37,7 +37,7 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 | The device | M5Stack **ATOM Matrix** (25 LEDs), or **ATOMS3R** (color display). Do you have another ESP32 board? [See below](#other-esp32-boards) |
 | To read | SwitchBot Meter, Meter Plus, Outdoor Meter, Contact Sensor |
 | To operate | SwitchBot Plug Mini (Japan and US versions), Bot in press mode |
-| For building | Linux, or Windows with WSL. macOS is not tested yet. There is no ready-made firmware to download yet, so you have to build it yourself |
+| For building | Linux, macOS, or Windows with WSL. On macOS only the build is tested, not yet flashing. There is no ready-made firmware to download yet, so you have to build it yourself |
 
 The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for now
 ([how to change it](docs/customizing.md#small-changes-to-the-kit)).
