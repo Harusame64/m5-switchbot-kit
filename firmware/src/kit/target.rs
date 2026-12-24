@@ -20,6 +20,8 @@ struct Picked {
     since: u32,
     /// The last time the device was moved or pressed (ms)
     at: u32,
+    /// Picked by shaking, and not only lifted
+    shaken: bool,
 }
 /// The mutex is held only for a moment
 static PICKED: Mutex<Option<Picked>> = Mutex::new(None);
@@ -36,10 +38,10 @@ fn picked() -> Option<Picked> {
     p.filter(|p| uptime_ms().wrapping_sub(p.at) < SHOW_MS)
 }
 
-fn pick(i: u8) {
+fn pick(i: u8, shaken: bool) {
     let at = uptime_ms();
     let since = picked().filter(|p| p.i == i).map_or(at, |p| p.since);
-    *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Picked { i, since, at });
+    *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Picked { i, since, at, shaken });
 }
 
 /// Lifting shows the main one, or keeps what is showing. Shaking goes on to the next one, and after the last one
@@ -52,7 +54,7 @@ pub fn moved(what: Move) {
         Move::Shaken => now.map_or(0, |i| i + 1),
     };
     if next < n {
-        pick(next);
+        pick(next, what == Move::Shaken || picked().is_some_and(|p| p.shaken));
     } else if what == Move::Shaken {
         // Nothing stays picked: the next shake starts again at the main one
         *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -61,9 +63,10 @@ pub fn moved(what: Move) {
 }
 
 pub fn button() {
-    let i = picked().map(|p| p.i);
-    if let Some(i) = i {
-        pick(i); // keep showing it, so that a second press means the same one
+    let now = picked();
+    let i = now.map(|p| p.i);
+    if let Some(p) = now {
+        pick(p.i, p.shaken); // keep showing it, so that a second press means the same one
     }
     match all().nth(i.unwrap_or(0).into()) {
         Some(Chosen { mac, bot: true }) => {
@@ -79,6 +82,11 @@ pub fn button() {
 /// The same as [`card`], for the LEDs
 pub fn picture() -> Option<Picture> {
     card().map(|c| art::card(c.bot, c.look, c.i.into(), c.of.into(), c.age))
+}
+
+/// Whether somebody is choosing what the button operates
+pub fn choosing() -> bool {
+    picked().is_some_and(|p| p.shaken)
 }
 
 /// None if nothing is picked

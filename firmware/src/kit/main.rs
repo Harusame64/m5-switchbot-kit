@@ -46,10 +46,10 @@ fn picture(ms: u32) -> sbl_base::Picture {
     target::picture().unwrap_or_else(|| art::paint(art::chosen().unwrap_or(sbl_core::art::Art::Face), ms, condition::now))
 }
 
-/// On a display. The views show the main plug by themselves. A plug that was picked by shaking, or a Bot, gets a card
+/// On a display. The views show the main plug by themselves. What was picked by shaking, and a Bot, get a card
 fn view(ms: u32) -> Option<Scene<'static>> {
     match target::card() {
-        Some(card) if !art::has_view() || card.bot || card.i > 0 => Some(Scene::Card(card)),
+        Some(card) if !art::has_view() || card.bot || target::choosing() => Some(Scene::Card(card)),
         _ => art::view(ms, condition::now).map(Scene::View),
     }
 }

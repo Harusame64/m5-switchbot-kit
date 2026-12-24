@@ -32,13 +32,13 @@ LED も液晶もないボードでは、Wi-Fi のパスワードが画面に出�
 ## うまくいかないとき
 
 - **一覧に本体が出てこない**: ケーブルを替えてみてください。充電専用のケーブルでは、パソコンに認識されません。
-- **ATOMS3R につながらない**: 緑のランプがつくまで、リセットボタンを約2秒押してから、もう一度試してください。
+- **ATOMS3R につながらない**: 緑のランプがつくまで、側面のリセットボタンを約2秒押してから、もう一度試してください。
 - **書き込みが途中で止まる**: **Connect** を押す前に、**Baudrate**（通信速度）を `115200` に変えてください。
 - **書き込んだあと動かない**: **Flash Address** を確かめてください。値が違うと起動しません。`0x0` にして、「初めて書き込むとき」のファイルを書き込み直してください。この場合、設定は消えます。
 
 ## コマンドで書き込む場合（通常は不要です）
 
 ```sh
-esptool write_flash 0x0 m5-switchbot-kit-atoms3r.bin
-esptool write_flash 0x10000 m5-switchbot-kit-atoms3r-update.bin   # 更新
+esptool write-flash 0x0 m5-switchbot-kit-atoms3r.bin
+esptool write-flash 0x10000 m5-switchbot-kit-atoms3r-update.bin   # 更新
 ```

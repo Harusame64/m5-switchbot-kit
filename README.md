@@ -17,9 +17,9 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
   limit. When a person switches a plug by hand, that has priority.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the network.
 - **Small pictures** show what is going on, on the LEDs (ATOM Matrix) or the color display (ATOMS3R). The display has scenes
-  that follow the season: a room, one that looks like an old video game, a fish tank, the window of a train, rabbits on a hill, and a small character.
+  that follow the season: a room, one that looks like an old video game, a fish tank, the window of a train, rabbits on a hill, and an anime girl.
 
-  ![Three ATOMS3R with the room, the game and the character](docs/images/atoms3r.png)
+  ![Three ATOMS3R with the room, the game and the anime girl](docs/images/atoms3r.png)
 
   ![The room, the rabbits, the fish tank and the train in spring, summer, autumn and winter](docs/images/seasons.gif)
 
@@ -58,7 +58,7 @@ On the device itself:
 |---|---|
 | Press the button | Switches your first plug ON or OFF |
 | Lift it | Shows the state of the plug for 10 seconds |
-| Shake it back and forth three times | Goes to the next plug or Bot. Press the button to operate it |
+| Shake it back and forth three times | Chooses what the button operates. Each time it goes on to the next plug or Bot |
 | Hold the button for a second | Shows the address of the web page |
 | Hold the button while you connect the power | Starts the Wi-Fi setup again, for example after you changed your router. Nothing else is lost |
 
@@ -72,7 +72,7 @@ There is a build for common boards with the original ESP32 and 4 MB of flash (`S
 **If you try it, please tell us in an issue whether it worked, and on which board.**
 
 Without LEDs, the password for the first setup is shown only on the serial port:
-[how to read it, and how to start the setup again](docs/customizing.md#boards-without-leds).
+[how to read it](docs/install.md#2-write-it), [how to start the setup again](docs/customizing.md#boards-without-leds).
 
 Other chips need changes: [another board](docs/customizing.md#another-board). The ESP32-S2 cannot be used, because it has no Bluetooth.
 
@@ -90,6 +90,6 @@ This repository contains two firmware apps. The one described here is called the
 (BSD-3-Clause).
 The firmware contains more software of others: [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
-The pictures of the character on the display were made with an AI image generator ([details](screen/art/README.md)).
+The pictures of the anime girl on the display were made with an AI image generator ([details](screen/art/README.md)).
 
 SwitchBot and M5Stack are trademarks of their owners.
