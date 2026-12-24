@@ -16,5 +16,5 @@ const send=async(path,body)=>{try{const r=await fetch(path,{method:'POST',header
 const clock=(s=0)=>{const t=J.time?.slice(11).split(':');return t?hm((((t[0]*60+ +t[1])*60+s)%86400+86400)%86400):''};
 const ago=s=>{if(!J.time)return'';const t=J.time.slice(11).split(':'),n=(t[0]*60+ +t[1])*60;return(s>n?L.yest+' ':'')+clock(-s)};
 // A choice of a few buttons; the pictures of the tabs
-const seg=(k,a,v)=>`<div class="seg" style="margin:4px 0 0">${a.map(([x,t])=>`<button data-${k}="${x}" id="${k}-${x}" aria-pressed="${x==v}">${t}</button>`).join('')}</div>`;
+const seg=(k,a,v)=>`<div class="seg${/dsp|pet/.test(k)?' many':''}" style="margin:4px 0 0">${a.map(([x,t])=>`<button data-${k}="${x}" id="${k}-${x}" aria-pressed="${x==v}">${t}</button>`).join('')}</div>`;
 const NI={home:'<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',rules:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',log:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',setup:'<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/>'};
