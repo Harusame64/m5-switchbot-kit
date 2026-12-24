@@ -6,6 +6,12 @@
 set -e
 # Not there if Rust came from Homebrew or another package manager
 if [ -f ~/.cargo/env ]; then . ~/.cargo/env; else export PATH="$HOME/.cargo/bin:$PATH"; fi
+[ -f ~/export-esp.sh ] || {
+    echo "The Rust compiler for the ESP32 is missing (no ~/export-esp.sh). Install it once:"
+    echo "  cargo install espup ldproxy && espup install --targets esp32,esp32s3"
+    echo "See docs/customizing.md, Build and flash"
+    exit 1
+}
 . ~/export-esp.sh
 export CARGO_TARGET_DIR=~/sbl-target
 # SBL_BOARD=s3r: for the ATOMS3R (ESP32-S3) in place of the ATOM Matrix. In a folder of its own; the ELF names get -s3r

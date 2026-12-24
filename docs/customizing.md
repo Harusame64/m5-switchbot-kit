@@ -21,10 +21,10 @@ You need these tools:
 |---|---|
 | Rust, and `espup` | Rust compiler for the ESP32. Run `cargo install espup`, then `espup install --targets esp32,esp32s3` |
 | `ldproxy` | Linker helper (`cargo install ldproxy`) |
-| The packages listed in Espressif's "Get Started" guide for Linux | Needed to build ESP-IDF, the development kit of the chip's maker. The build downloads ESP-IDF automatically |
+| On Linux: the packages listed in Espressif's "Get Started" guide. On macOS: the Xcode command line tools (`xcode-select --install`) and Python 3 | Needed to build ESP-IDF, the development kit of the chip's maker. The build downloads ESP-IDF, CMake and Ninja automatically |
 | `espflash` | Writes the firmware to the device over USB (`cargo install espflash`) |
 
-We build on Linux. The build also works on macOS, but we have not flashed a device from there yet. On Windows, install everything except `espflash` inside WSL (Linux for Windows). Build there, and flash
+We build on Linux. Have about 10 GB of free disk space. The build also works on macOS, but we have not flashed a device from there yet. On Windows, install everything except `espflash` inside WSL (Linux for Windows). Build there, and flash
 from Windows. That is how we work.
 
 **1. Say which plugs may be operated.** Create the file `local.env` in the top folder of the repository. Git ignores it.
