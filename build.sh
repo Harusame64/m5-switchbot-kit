@@ -7,9 +7,10 @@ set -e
 # Not there if Rust came from Homebrew or another package manager
 if [ -f ~/.cargo/env ]; then . ~/.cargo/env; else export PATH="$HOME/.cargo/bin:$PATH"; fi
 [ -f ~/export-esp.sh ] || {
-    echo "The Rust compiler for the ESP32 is missing (no ~/export-esp.sh). Install it once:"
-    echo "  cargo install espup ldproxy && espup install --targets esp32,esp32s3"
-    echo "See docs/customizing.md, Build and flash"
+    echo "The Rust compiler for the ESP32 is missing (no ~/export-esp.sh). Install it once (on Windows: inside WSL):"
+    echo "  cargo install espup ldproxy"
+    echo "  espup install --targets esp32,esp32s3"
+    echo "Then build again. What else is needed: docs/customizing.md, Build and flash"
     exit 1
 }
 . ~/export-esp.sh

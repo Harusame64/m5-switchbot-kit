@@ -120,7 +120,7 @@ fn own(to: &mut Band, own: &Own) -> Result<(), Infallible> {
             dot.copy_from_slice(&half.to_be_bytes());
         }
     }
-    look::over(to, own.number.then_some(own.deci_c), own.number && is_light(own), own.on, own.since);
+    look::over(to, own.number.then_some(own.deci_c), own.number && to.top < look::NUMBER[1].end as i32 && is_light(own), own.on, own.since);
     Ok(())
 }
 
