@@ -179,6 +179,9 @@ struct Run {
     blind: Option<u32>,
     /// Set times up to here are settled. None: up to the moment the clock is known
     done: Option<Moment>,
+    /// What only a set time ends: times after this one end it. Not `done`, which must not go back, or a set time would turn it ON
+    /// twice. Not stored: after a restart it is `done`
+    end_from: Option<Moment>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -228,6 +231,7 @@ impl Runs {
                 limited: false,
                 failed: 0,
                 blind: None,
+                end_from: None,
                 done: (stamp != UNKNOWN).then_some(Moment::from_stamp(stamp)),
             });
         }
@@ -237,7 +241,7 @@ impl Runs {
     /// The clock is in another time zone now. When set times were last settled means nothing there: settle them anew
     pub fn other_zone(&mut self) {
         for run in self.0.iter_mut().flatten() {
-            run.done = None;
+            (run.done, run.end_from) = (None, None);
         }
     }
 
@@ -305,6 +309,7 @@ impl Runs {
             failed: 0,
             blind: None,
             done: clock,
+            end_from: None,
         };
         let own = self.0.iter().position(|r| r.is_some_and(|r| r.plug == plug));
         if let Some(i) = own.or_else(|| self.0.iter().position(Option::is_none)) {
@@ -431,7 +436,7 @@ impl Runs {
         }
         settle(run);
         if row.no_end() && clock.is_some() {
-            run.done = clock; // only times after this one end it, see `end_missed`
+            (run.done, run.end_from) = (clock, None); // only times after this one end it, see `end_missed`
         }
         let to_the_end = row.whole_span() || row.mode() == Mode::Stay;
         let secs = if to_the_end { AHEAD_S } else { u16::from(row.on_min()) * 60 };
@@ -493,17 +498,16 @@ impl Run {
     fn check_clock(&mut self, clock: Option<Moment>) {
         let Some(clock) = clock else { return };
         if core::mem::take(&mut self.away) {
-            self.done = Some(clock);
+            (self.done, self.end_from) = (Some(clock), None);
         }
         // Also if the clock had been far ahead, or no set time would count for all that time. When summer time ends, it goes back by
         // an hour: what is settled stays so
         if self.done.is_none_or(|d| d.stamp() > clock.stamp() + BACK_MIN) {
             self.done = Some(clock);
         }
-        // What only a set time ends must not miss it because the clock had been ahead
-        if self.on.is_some_and(|o| o.mine && o.no_end) {
-            self.done = self.done.min(Some(clock));
-        }
+        // It must not miss its end because the clock had been ahead
+        let endless = self.on.is_some_and(|o| o.mine && o.no_end);
+        self.end_from = if endless { self.end_from.or(self.done).min(Some(clock)) } else { None };
     }
 
     /// Finds out who turned the plug ON or OFF
@@ -589,7 +593,7 @@ impl Run {
             self.armed = false;
         }
         if came {
-            self.done = clock;
+            (self.done, self.end_from) = (clock, None);
         }
         self.on.is_some_and(|on| if on.mine { came || off == Some(true) } else { row.off_all() && begins })
     }
@@ -598,8 +602,8 @@ impl Run {
     fn end_missed(&self, row: &Row, clock: Option<Moment>, now: u32) -> bool {
         self.on.is_some_and(|o| o.mine && o.no_end)
             && row.off_at()
-            && match (clock, self.done) {
-                (Some(clock), Some(done)) => row.off_time_since(clock, done),
+            && match (clock, self.end_from.or(self.done)) {
+                (Some(clock), Some(from)) => row.off_time_since(clock, from),
                 (Some(_), None) => false,
                 (None, _) => self.blind.is_some_and(|b| now - b >= BLIND_S),
             }
@@ -1967,6 +1971,22 @@ mod tests {
             assert!(w.plug_on, "{ahead}");
             w.minutes(6);
             assert!(!w.plug_on, "{ahead}");
+        }
+    }
+
+    #[test]
+    fn the_clock_goes_back_after_a_person_turned_it_off() {
+        for end in ["", "&x=at:07:00/127"] {
+            // ON at 1:30. At 2:00 it is 1:00 again
+            let mut w = World::new(&format!("{STAY}&c=at:01:30/127{end}"), 85);
+            w.minutes(35);
+            assert_eq!((w.plug_on, w.ons), (true, 1));
+            w.clock = w.clock.map(|c| c - 3600);
+            w.minutes(5);
+            assert!(w.plug_on);
+            w.plug_on = false;
+            w.minutes(60);
+            assert_eq!((w.plug_on, w.ons), (false, 1), "{end}");
         }
     }
 
