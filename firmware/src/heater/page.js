@@ -34,10 +34,11 @@ const changed=()=>items.filter(i=>U[i.key]!=null&&(i.secret?U[i.key]!=='':U[i.ke
 const unit=()=>{const n=val('night'),[a,b]=!n||n=='off'?[]:n.split('-'),h=H();
 return`<div class="fm u"><div><div><b>${L.lng}</b>${seg('lang',[['ja','日本語'],['en','English']],lang)}</div><div><b>${L.look}</b>${seg('look',['','light','dark'].map((k,i)=>[k,L.looks[i]]),theme)}</div>
 <div class="box" style="margin:0;padding:16px;display:grid;gap:16px"><h3>${L.link}</h3>${['url','token','meter','plug','ddns','ddns_token'].map(field).join('')}<h3>${L.me}</h3>${field('host')}
+${ipform()}
 <label class="sw">${L.night}<input type="checkbox" id="cn"${a?' checked':''}></label>${a?`<div class="f"><label>${L.from}<input type="time" id="na" value="${a}"></label><label>${L.to}<input type="time" id="nb" value="${b}"></label></div>`:''}<p class="sub" style="margin-top:-8px">${L.nightn}</p>
 ${val('screen')?`<label>${L.scr}<select id="cr" data-k="screen">${[...new Set(['1','5','10','30','off',val('screen')])].map(x=>`<option value="${x}"${x==val('screen')?' selected':''}>${x=='off'?L.scro:L.mins(+x)}</option>`).join('')}</select></label><p class="sub" style="margin-top:-8px">${L.scrn}</p>`:''}
-<div><button class="main" id="cs" style="width:100%"${items&&!booting?'':' disabled'}>${booting?L.booting:L.boot}</button><p class="sub">${L.bootn}</p></div></div></div>
-<div><div><h2 style="margin-top:12px">${L.net}</h2><dl><dt>${L.addr}</dt><dd>${esc(location.host)}</dd><dt>${L.up}</dt><dd>${L.upv(J.uptime)}</dd><dt>${L.aws}</dt><dd>${h.awsAge==null?L.never:L.past(len(h.awsAge))}<br>${L.opsv(h.ok||0,h.failed||0)}</dd><dt>${L.ddns}</dt><dd>${h.ddnsOk==null?L.unused:h.ddnsAge<J.uptime-2?L.past(len(h.ddnsAge)):L.never}</dd><dt>${L.ops}</dt><dd>${L.opsv(J.ok,J.failed)}</dd><dt>${L.mem}</dt><dd>${L.memv(J.heap>>10,J.heapMin>>10)}</dd></dl></div></div></div>`};
+<div><button class="main" id="cs" style="width:100%"${items&&!booting&&!saving?'':' disabled'}>${booting?L.booting:saving?L.saving:L.boot}</button><p class="sub">${L.bootn}</p></div></div></div>
+<div><div><h2 style="margin-top:12px">${L.net}</h2><dl><dt>${L.addr}</dt><dd>${esc(J.ip||location.host)}</dd><dt>${L.mac}</dt><dd>${(J.mac||'').match(/../g)?.join(':')||''}</dd><dt>${L.up}</dt><dd>${L.upv(J.uptime)}</dd><dt>${L.aws}</dt><dd>${h.awsAge==null?L.never:L.past(len(h.awsAge))}<br>${L.opsv(h.ok||0,h.failed||0)}</dd><dt>${L.ddns}</dt><dd>${h.ddnsOk==null?L.unused:h.ddnsAge<J.uptime-2?L.past(len(h.ddnsAge)):L.never}</dd><dt>${L.ops}</dt><dd>${L.opsv(J.ok,J.failed)}</dd><dt>${L.mem}</dt><dd>${L.memv(J.heap>>10,J.heapMin>>10)}</dd></dl></div></div></div>`};
 // "4 dots" and the health, as heater::state draws them
 const tone={o:[1,.35,0],g:[.1,.95,.2],y:[1,.7,.05],r:[1,.08,.05],b:[.05,.35,1],w:[.2,.2,.2]};
 const health=()=>{const h=H(),p=h.plug&&dev(h.plug),d=h.meter&&dev(h.meter);return!p?.ctl||quiet()>1800?tone.r:d?.temp==null||d.age>OLD_S?tone.y:tone.g};
@@ -59,10 +60,9 @@ let turn=0;const load=async()=>{const me=++turn;try{const g=async p=>(await fetc
 // Next look only after the answer to the last one. Not while the page is out of sight
 let due;const loop=async()=>{clearTimeout(due);if(!document.hidden&&!booting)try{await load()}catch(e){console.error(e)}clearTimeout(due);due=setTimeout(loop,J&&(H().homeBusy||J.devices.some(d=>d.doing&&d.doing!='on'))?1000:3000)};
 document.addEventListener('visibilitychange',()=>document.hidden||loop());
-document.addEventListener('input',async e=>{const t=e.target;if(t.dataset.k)U[t.dataset.k]=t.value;if(t.id=='na'||t.id=='nb')U.night=$('na').value+'-'+$('nb').value;if(t.id=='cn'){U.night=t.checked?'22:00-07:00':'off';draw(1)}
+document.addEventListener('input',async e=>{const t=e.target;if(t.dataset.k)U[t.dataset.k]=t.value.trim();if(t.id=='ck')tickip(t);if(t.id=='na'||t.id=='nb')U.night=$('na').value+'-'+$('nb').value;if(t.id=='cn'){U.night=t.checked?'22:00-07:00':'off';draw(1)}
 if(t.id=='hm'){t.disabled=true;await send('/api/home',`value=${+t.checked}`);delete drawn.cards;loop()}});
-const reboot=async()=>{const b=changed().map(i=>`${i.key}=${val(i.key)}`).join('\n');if(!b)return toast(L.nochg);const h=U.host&&U.host!=it('host').value?U.host:'';if(!await send('/api/settings',b))return;booting=1;draw(1);
-setTimeout(()=>{if(h&&location.hostname.endsWith('.local'))location.host=h+'.local';else{booting=0;items=null;U={};loop()}},20000)};
+const reboot=()=>{if(!saving&&settleip())save(changed().map(i=>`${i.key}=${val(i.key)}`).join('\n'))};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
 if(d.lang){keep('lang',lang=d.lang);draw(1)}else if(d.look!=null){keep('look',theme=d.look);look();draw(1)}else if(d.sub){subtab=d.sub;draw(1);load()}else if(d.led)send('/api/art','art='+d.led).then(load);else if(b.id=='cs')reboot()});
 addEventListener('hashchange',()=>{draw(1);scrollTo(0,0);load()});draw();loop();
