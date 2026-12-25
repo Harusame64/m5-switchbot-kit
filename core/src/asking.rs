@@ -32,6 +32,8 @@ pub enum Clock {
     /// Not at all: we crashed
     Crashed,
     Kept,
+    /// Kept, but another server was just chosen: people want to see whether it answers
+    Chosen,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +106,7 @@ impl<const N: usize> Asking<N> {
     /// `random`: any number
     pub fn new(now: u32, clock: Clock, random: u32) -> Self {
         let next = now + match clock {
-            Clock::Lost => 0,
+            Clock::Lost | Clock::Chosen => 0,
             Clock::Crashed => 60 + random % 120,
             Clock::Kept => 300 + random % 3300,
         };
@@ -204,6 +206,13 @@ mod tests {
             // Stays with the one that answers
             assert_eq!(asked, [(from, 0), (from + WAIT_S, 1), (from + WAIT_S + EVERY_S, 1)]);
         }
+    }
+
+    #[test]
+    fn another_one_was_chosen() {
+        let mut a = Asking::<1>::new(5, Clock::Chosen, 1234);
+        assert_eq!(run(&mut a, 5, 60, true, |_, _| Got::Nothing), [(5, 0)]);
+        assert_eq!(a.so_far.state(true), State::Unconfirmed);
     }
 
     #[test]

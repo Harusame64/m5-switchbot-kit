@@ -280,6 +280,15 @@ pub fn remember_host(name: &str) {
     }
 }
 
+/// There while [`TIME_KEY`] was changed by the last save
+const TIME_CHANGED: &str = "s.-ntp";
+
+/// Whether the source of the time was changed just before this start. True only once
+pub fn time_source_changed() -> bool {
+    let Some((_, store)) = ITEMS.get() else { return false };
+    store.get_str(TIME_CHANGED, &mut [0; 4]).is_some() && store.remove(TIME_CHANGED).is_ok()
+}
+
 fn nvs_key(key: &str) -> String {
     format!("s.{key}")
 }
@@ -388,6 +397,7 @@ fn save(body: &str) -> Reply {
     if lines.iter().all(|(s, v)| s.secret && v.is_empty()) {
         return Err("変更はありません");
     }
+    let new_time = lines.iter().any(|(s, v)| s.key == TIME_KEY && get(TIME_KEY).as_deref().unwrap_or("") != *v);
     let mut buf = [0u8; MAX_VALUE + 1];
     let plan: Vec<_> = lines.iter().map(|(s, v)| (s.item(), *v)).collect();
     let mut steps = Vec::with_capacity(plan.len() + 2);
@@ -414,6 +424,10 @@ fn save(body: &str) -> Reply {
             });
             return Err(if restored { "保存できませんでした（変更前の値のままです）" } else { "保存できませんでした。設定を開き直して、値を確認してください" });
         }
+    }
+    if new_time {
+        // If this fails, the new one is only asked later
+        let _ = store.set_str(TIME_CHANGED, "1");
     }
     info!("settings stored; restarting in {RESTART_AFTER_S} s");
     sys::restart_after(RESTART_AFTER_S);

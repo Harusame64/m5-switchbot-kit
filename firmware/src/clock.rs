@@ -43,8 +43,11 @@ pub enum Asker {
 }
 
 impl Asker {
+    #[inline(never)] // its buffers would stay on the stack of the caller, which never returns
     pub fn new() -> Self {
+        let chosen = settings::time_source_changed();
         let clock = match sys::local_time() {
+            Some(_) if chosen => Clock::Chosen,
             Some(_) => Clock::Kept,
             None if sys::crashed() => Clock::Crashed,
             None => Clock::Lost,

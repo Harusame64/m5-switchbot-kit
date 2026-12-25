@@ -102,7 +102,8 @@ the clock (`/api/clock`). A server that answers later wins.
 | When | What happens |
 |---|---|
 | After a power cut | It asks as soon as Wi-Fi connects. If no server answers, it makes 6 quick tries in total, then slows down |
-| After an orderly restart (such as at 3:00) | The clock keeps running (if already set). It asks after 5 to 60 minutes, so devices do not all ask at once |
+| After another server was chosen | It asks at once |
+| After any other orderly restart (such as at 3:00) | The clock keeps running (if already set). It asks after 5 to 60 minutes, so devices do not all ask at once |
 | After a crash or hang | The clock may be wrong, so it is cleared. It asks after 1 to 3 minutes |
 | After an answer | It asks again after 12 hours. If that fails, it tries the other servers; if none answers, it waits an hour |
 | When a server refuses (`DENY`, `RSTR` or `RATE`) | That server is skipped for 24 hours, or until the next restart |
