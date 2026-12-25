@@ -67,7 +67,7 @@ impl Change {
             weekday: p.next()?.parse().ok()?,
             minute: p.next()?.parse().ok()?,
         };
-        let ok = (1..=12).contains(&c.month) && (1..=5).contains(&c.week) && c.weekday <= 6 && (-1440..=2880).contains(&c.minute);
+        let ok = (1..=12).contains(&c.month) && (1..=5).contains(&c.week) && c.weekday <= 6 && (-2880..=4320).contains(&c.minute);
         (ok && p.next().is_none()).then_some(c)
     }
 
@@ -100,7 +100,7 @@ impl Zone {
             None => None,
             Some(s) => {
                 let s = Summer { offset: offset(s)?, begins: Change::parse(p.next()?)?, ends: Change::parse(p.next()?)? };
-                (s.offset != standard && s.begins.month != s.ends.month).then_some(Some(s))?
+                (s.offset > standard && s.begins.month != s.ends.month).then_some(Some(s))?
             }
         };
         p.next().is_none().then_some(Self { offset: standard, summer })
@@ -144,6 +144,16 @@ impl Zone {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Israel: summer time begins on the Friday before the last Sunday in March
+    #[test]
+    fn two_days_before() {
+        let z = Zone::parse("Asia/Jerusalem 120 180 3.5.0.-2760 10.5.0.120").unwrap();
+        let hour = |month, day, h, m| z.local(utc(2027, month, day, h, m)).unwrap().hour;
+        assert_eq!([hour(3, 25, 23, 59), hour(3, 26, 0, 0)], [1, 3]);
+        assert_eq!([hour(10, 30, 22, 59), hour(10, 30, 23, 0)], [1, 1]);
+        assert_eq!(Zone::parse("X 60 0 3.5.0.120 10.5.0.120"), None);
+    }
 
     const NEW_YORK: &str = "America/New_York -300 -240 3.2.0.120 11.1.0.120";
 

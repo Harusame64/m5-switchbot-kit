@@ -110,7 +110,7 @@ static BASE: &[Setting] = &[Setting {
 }, Setting {
     key: ZONE_KEY,
     label: "時刻の地域",
-    hint: "日本は Asia/Tokyo 540（UTC との差を分で）。夏時間のある地域は、差と始まり・終わりも続けて書く",
+    hint: "日本は Asia/Tokyo 540（UTC との差を分で）。夏時間のある地域は、夏の差と、始まり・終わりを「月.第何週.曜日.分」で続けて書く。例: America/New_York -300 -240 3.2.0.120 11.1.0.120",
     secret: false,
     guards: None,
     max: 80,

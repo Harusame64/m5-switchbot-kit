@@ -111,12 +111,15 @@ fn utc() -> i64 {
 
 /// Local time. None until NTP has set the clock
 pub fn local_time() -> Option<crate::Clock> {
-    let t = zone().local(utc())?;
-    Some(crate::Clock { year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, weekday: t.weekday })
+    local_time_skipped(0).map(|t| t.0)
 }
 
-pub fn skipped(within: u16) -> u16 {
-    zone().skipped(utc(), within)
+/// With the minutes that this clock left out within the last `within` minutes. Both belong to the same moment
+pub fn local_time_skipped(within: u16) -> Option<(crate::Clock, u16)> {
+    let (zone, utc) = (zone(), utc());
+    let t = zone.local(utc)?;
+    let clock = crate::Clock { year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, weekday: t.weekday };
+    Some((clock, zone.skipped(utc, within)))
 }
 
 pub fn reset_reason() -> u32 {

@@ -269,7 +269,9 @@ fn check_restart(watch: &mut restart::Watch, now: u32, clear: bool) {
     let h = sys::heap();
     let free = u32::try_from(h.free).unwrap_or(u32::MAX);
     let largest = u32::try_from(h.largest).unwrap_or(u32::MAX);
-    let minute = sys::local_time().map(|t| t.minute_of_day());
+    // Not right after summer time began: what was set for the hour that is left out comes now
+    let now_local = sys::local_time_skipped(restart::DAILY_WINDOW_MIN).filter(|t| t.1 == 0);
+    let minute = now_local.map(|t| t.0.minute_of_day());
     let idle = clear && with(|c| c.pulses.is_idle() && c.presser.is_idle()).unwrap_or(true);
     if let Some(why) = watch.check(now, free, largest, minute, idle) {
         warn!("restarting ({}): up {now} s, free {free}, largest {largest}", why.name());

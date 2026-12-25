@@ -150,8 +150,8 @@ pub fn load(store: &Store) {
 }
 
 fn moment() -> Option<Moment> {
-    let skipped = sbl_base::clock_skipped(kit_core::row::LATE_MIN as u16);
-    sbl_base::clock().map(|c| Moment::new(c.year, c.month, c.day, c.minute_of_day()).after_skipping(skipped))
+    let now = sbl_base::clock_skipped(kit_core::row::LATE_MIN as u16);
+    now.map(|(c, skipped)| Moment::new(c.year, c.month, c.day, c.minute_of_day()).after_skipping(skipped))
 }
 
 fn newly_limited(before: &Runs, runs: &Runs, mac: Mac, now: u32) -> bool {

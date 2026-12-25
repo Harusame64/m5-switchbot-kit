@@ -429,9 +429,9 @@ pub fn clock() -> Option<Clock> {
     sys::local_time()
 }
 
-/// Minutes that the clock left out within the last `within` minutes, because summer time began. Otherwise 0
-pub fn clock_skipped(within: u16) -> u16 {
-    sys::skipped(within)
+/// Like `clock`, with the minutes that it left out within the last `within` minutes because summer time began (otherwise 0)
+pub fn clock_skipped(within: u16) -> Option<(Clock, u16)> {
+    sys::local_time_skipped(within)
 }
 
 /// Records the spare stack of the app's thread (5th in `stack` of `/api/status`)
