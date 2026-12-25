@@ -75,6 +75,8 @@ pub const ADDRESS_KEY: &str = "ip";
 
 /// Key of the time zone, as in `sbl_core::zone`
 pub const ZONE_KEY: &str = "zone";
+/// The time zone before anybody chooses one
+pub const DEFAULT_ZONE: &str = "Asia/Tokyo 540";
 /// Key of the hours during which the LEDs are off
 pub const NIGHT_KEY: &str = "night";
 /// Key of the minutes without a touch after which the display goes off (only on devices which have one)
@@ -112,7 +114,7 @@ static BASE: &[Setting] = &[Setting {
     secret: false,
     guards: None,
     max: 80,
-    default: Some("Asia/Tokyo 540"),
+    default: Some(DEFAULT_ZONE),
     check: |v| sbl_core::zone::Zone::parse(v).map(|_| ()).ok_or("地域の値が正しくありません"),
     legacy: None,
     pick: None,

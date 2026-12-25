@@ -85,6 +85,10 @@ Times are in seconds since the device started. For the time of day, use `sbl_bas
 clock has been set over the network. It runs in UTC. `core/src/zone.rs` turns that into local time, with
 the time zone from the settings (Japan if none is chosen). The web page works out the rules for summer time from what the browser knows.
 
+When summer time begins, what was set for the hour that is left out comes right after it. If a span or a time for turning OFF also
+lies in that hour, it may be left out. When summer time ends, a set time does not come twice, but a span that begins in the repeated
+hour begins twice: a Bot with such a span is pressed twice.
+
 ## Threads and locks
 
 | Thread | What it does | Stack |
@@ -130,6 +134,7 @@ In the code, one automation is called a **row**. There is at most one row for ea
 | `firmware/src/kit/condition.rs` | Storage, `/api/rule`, and the link between the engine and the base |
 | `firmware/src/kit/target.rs` | What the button, lifting and shaking do |
 | `firmware/src/kit/rules.js` | Web page: the automations and their editor |
+| `firmware/src/kit/zone.js` | Web page: the time zone of the browser, as a rule for the device |
 | `firmware/src/kit/page.js` | Web page: everything else |
 | `firmware/src/kit/text.js` | Web page: all texts, in Japanese and English |
 
@@ -187,7 +192,7 @@ Settings survive a restart in NVS, a small key-value store in flash memory. All 
 | base | `held` | The plugs that the base must turn OFF |
 | base | `s.` + name | The settings of the base and of the app |
 | base | `art`, `look`, `season` | The pictures that were chosen, for the LEDs and for the display, and the season if it is fixed |
-| KIT | `rows`, `runs` | The automations, and their state (`rule` is from an old version) |
+| KIT | `rows`, `runs`, `runszone` | The automations, their state, and the time zone that belongs to it (`rule` is from an old version) |
 
 An app stores its own values with `Store::save_blob` and reads them with `Store::blob`. After an update, your code will read
 bytes that an older version wrote. So check everything you read, and return `None` for what you do not understand.

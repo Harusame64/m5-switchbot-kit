@@ -23,6 +23,8 @@ const KEY_RULE: &str = "rule";
 const KEY_ROWS: &str = "rows";
 /// What has to survive a restart: which rows wait, which set times are settled
 const KEY_RUNS: &str = "runs";
+/// The time zone in which they were settled
+const KEY_ZONE: &str = "runszone";
 /// Number of extra page handlers
 pub const HANDLERS: usize = 1;
 
@@ -126,11 +128,25 @@ pub fn load(store: &Store) {
     }
     let mut buf = vec![0; 256];
     let stored = store.blob(KEY_RUNS, &mut buf);
-    let runs = Runs::new(&rows, stored, sbl_base::uptime_s());
+    let mut runs = Runs::new(&rows, stored, sbl_base::uptime_s());
     let stored = stored.unwrap_or_default().to_vec();
     // If the rows cannot be read, we do not know that they are gone
     let left = Runs::left_on(&rows, &stored).filter(|_| !unreadable).map(|m| Left::new(m, Why::Restart)).collect();
-    *kit() = Some(Kit { rows, runs, unreadable, store: Some(store.clone()), stored, left });
+    let zone = sbl_base::setting(sbl_base::ZONE_KEY).unwrap_or_default();
+    let mut buf = vec![0; 96];
+    // Older versions knew only Japan
+    let other = store.blob(KEY_ZONE, &mut buf).unwrap_or(sbl_base::DEFAULT_ZONE.as_bytes()) != zone.as_bytes();
+    if other {
+        runs.other_zone();
+    }
+    let mut new = Kit { rows, runs, unreadable, store: Some(store.clone()), stored, left };
+    // First what follows from it: if the power fails between the two, it is only done again
+    if other && !unreadable && new.save_runs() {
+        if let Err(e) = store.save_blob(KEY_ZONE, zone.as_bytes()) {
+            warn!("cannot store the time zone of the automations: {e}");
+        }
+    }
+    *kit() = Some(new);
 }
 
 fn moment() -> Option<Moment> {

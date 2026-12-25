@@ -227,6 +227,13 @@ impl Runs {
         runs
     }
 
+    /// The clock is in another time zone now. When set times were last settled means nothing there: settle them anew
+    pub fn other_zone(&mut self) {
+        for run in self.0.iter_mut().flatten() {
+            run.done = None;
+        }
+    }
+
     /// The plugs that a row had turned ON to stay so, but the row is gone. Turn them OFF after a restart
     pub fn left_on<'a>(rows: &'a Rows, stored: &'a [u8]) -> impl Iterator<Item = Mac> + 'a {
         let ours = stored.chunks_exact(RUN).filter(|b| b[6] >= OURS).filter_map(|b| Mac::try_from(&b[..6]).ok());
@@ -474,8 +481,8 @@ impl Run {
         if core::mem::take(&mut self.away) {
             self.done = Some(clock);
         }
-        // Also if the clock had been far ahead (or in another time zone), or no set time would count for all that time. When summer
-        // time ends, it goes back by an hour: what is settled stays so
+        // Also if the clock had been far ahead, or no set time would count for all that time. When summer time ends, it goes back by
+        // an hour: what is settled stays so
         if self.done.is_none_or(|d| d.stamp() > clock.stamp() + BACK_MIN) {
             self.done = Some(clock);
         }
@@ -829,14 +836,19 @@ mod tests {
 
     #[test]
     fn to_another_time_zone() {
-        for hours in [-14i64, -3, 5, 14] {
+        for hours in [-14i64, -3, -2, -1, 1, 5, 14] {
             let mut w = World::new("mode=for&on=3&rest=1&c=at:12:00/127", 11 * 60 + 58);
             w.minutes(10);
             assert_eq!(w.ons, 1);
             w.power_cut(60);
+            w.runs.other_zone();
             w.clock = w.clock.map(|c| c.saturating_add_signed(hours * 3600));
-            w.minutes(24 * 60 + 14 * 60);
-            assert!(w.ons >= 2 && !w.plug_on, "{hours}: not for long without the set time ({})", w.ons);
+            // Going west, noon is still to come today; going east, it was
+            let next = if hours < 0 { -hours * 60 } else { (24 - hours) * 60 };
+            w.minutes(next as u32 - 30);
+            assert_eq!(w.ons, 1, "{hours}");
+            w.minutes(40);
+            assert_eq!((w.ons, w.plug_on), (2, false), "{hours}");
         }
     }
 
