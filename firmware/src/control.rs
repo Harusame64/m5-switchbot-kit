@@ -101,6 +101,10 @@ impl Store {
     pub(crate) fn get_str<'a>(&self, key: &str, buf: &'a mut [u8]) -> Option<&'a str> {
         self.0.get_str(key, buf).ok()?
     }
+    /// Tells "nothing stored" from "cannot read it"
+    pub(crate) fn try_str<'a>(&self, key: &str, buf: &'a mut [u8]) -> anyhow::Result<Option<&'a str>> {
+        Ok(self.0.get_str(key, buf)?)
+    }
     pub(crate) fn set_str(&self, key: &str, value: &str) -> anyhow::Result<()> {
         sys::nvs_set_str(&self.0, key, value)
     }

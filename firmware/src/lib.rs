@@ -425,7 +425,7 @@ impl std::fmt::Display for Clock {
     }
 }
 
-/// The current time. None from boot until NTP sets the clock (forever without Wi-Fi)
+/// The current time. None from boot until a time server or the page sets the clock
 pub fn clock() -> Option<Clock> {
     sys::local_time()
 }

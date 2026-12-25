@@ -30,9 +30,10 @@ const hint=r=>{const a=r.conds.filter(c=>tst(c)===false).map(c=>c.t=='at'?L.h.at
 const reason=(m,d)=>{if(!d)return L.lostp;if(d.doing=='stopping')return L.gooff;if(d.doing=='starting'||d.doing&&!d.on)return L.goon;const r=rowOf(m),mine=r&&/^(on|capped)$/.test(r.st);
 if(d.on)return r?.en&&r.off.length&&d.left==null&&(r.offAll||mine)?L.offby(offs(r)):mine&&(!r.conds.length||r.mode=='stay')&&r.win?L.until(r.win[1]):d.left==null?L.stays:r?.st=='capped'?L.capn(d.left):mine&&r.mode=='while'&&full(r,1)?L.keeps:L.left(d.left,clock(d.left));
 return idle(r)};
-const idle=r=>{if(!r)return L.norule;if(!r.en)return L.paused;if(r.st=='wait')return L.held;if(r.st=='waitoff')return L.heldoff;if(!r.conds.length&&!r.win)return L.offonly;if(offnow(r))return L.offwins;
 // Not turned on while nobody can tell when it would end
-if(!now()&&r.mode=='stay'&&!r.win&&r.off.some(c=>c.t=='at'))return noclk();const y=full(r);
+const endless=r=>!now()&&r.mode=='stay'&&!r.win&&r.off.some(c=>c.t=='at');
+const idle=r=>{if(!r)return L.norule;if(!r.en)return L.paused;if(r.st=='wait')return L.held;if(endless(r))return noclk();if(r.st=='waitoff')return L.heldoff;if(!r.conds.length&&!r.win)return L.offonly;if(offnow(r))return L.offwins;
+const y=full(r);
 if(r.win&&now()&&!inWin(r.win,now()))return L.outn(nxw([r.win[0]],r.win[2]));if(r.st=='rest')return L.rests(r.restLeft);if(r.st=='limited')return L.limited(r.max);if(y==null)return now()||!r.win&&!r.conds.some(c=>c.t=='at')?L[isP(r)?'nometerp':'nometer']:noclk();return r.st=='past'?y?L.past:L.near:y?L[isP(r)?'soonp':'soon']:hint(r)};
 // Why a Bot cannot be pressed, or nothing
 const nobot=d=>!d||d.age>60?'lost':d.mode!='press'?'sw':d.locked&&!d.hasKey?'locked':'';
@@ -70,7 +71,7 @@ ${n?`<details id="det"${D.det?' open':''}><summary>${L.det}</summary><p class="s
 ${D.isnew?'':`<button type="button" class="line" id="delr">${D.ask?L.delq:L.delr}</button>`}</div>
 <div class="act"><p id="sm" class="sub"></p><p id="pv" role="status"></p><div class="foot"><button type="button" class="line" id="no">${D.drop?L.drop:L.cancel}</button><button class="main" id="ok">${L.save}</button></div></div></form>`;$('dlg').scrollTop=y;verdict();if(f)$(f)?.focus({preventScroll:true})};
 const same=()=>D.r.win&&D.r.win[0]==D.r.win[1],verdict=()=>{const r=D.r,e=$('pv');if(!e)return true;if($('det')?.querySelector(':invalid'))$('det').open=true;const none=!r.conds.length&&(isP(r)||!r.win&&!r.off.length)||same(),y=none?0:full(r),out=r.win&&now()&&!none&&!inWin(r.win,now());
-$('sm').textContent=none?'':say1(r);e.textContent=same()?L.samet:none?'':D.drop?L.dropq:!r.en?L.paused:out?L.pvo:isP(r)?L.pvp:y==null?L.pvu:y&&!offnow(r)&&!dev(D.m)?.on?L.pvy:L.pvn;return!($('ok').disabled=none||!!$('dlg').querySelector('input:invalid'))};
+$('sm').textContent=none?'':say1(r);e.textContent=same()?L.samet:none?'':D.drop?L.dropq:!r.en?L.paused:out?L.pvo:isP(r)?L.pvp:y==null||endless(r)?L.pvu:y&&!offnow(r)&&!dev(D.m)?.on?L.pvy:L.pvn;return!($('ok').disabled=none||!!$('dlg').querySelector('input:invalid'))};
 const edit=m=>{const r=rowOf(m);D={m,isnew:!r,auto:!r,open:r?-1:0,r:r?copy(r):{en:1,any:0,...(bots().some(b=>b.mac==m)?{mode:'press',on:1}:{mode:'for',on:10}),rest:10,cap:2,max:30,conds:[fresh(meters().length?'temp':'at')],off:[]}};paintForm();D.was=form(m,D.r);$('dlg').showModal()};
 const bye=()=>{if(form(D.m,D.r)!=D.was&&!D.drop){D.drop=1;paintForm('no')}else $('dlg').close()};
 $('dlg').addEventListener('cancel',e=>{e.preventDefault();bye()});$('dlg').addEventListener('close',()=>{const m=D?.m;D=null;draw(1);$('e'+m)?.focus()});

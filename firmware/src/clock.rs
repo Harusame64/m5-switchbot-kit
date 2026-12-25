@@ -2,7 +2,7 @@
 use std::fmt::Write as _;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use log::{info, warn};
@@ -19,20 +19,21 @@ const TIME_SERVERS: [&str; 2] = ["time.google.com", "ntp.nict.jp"];
 /// How long to wait for an answer
 const TIME_ANSWER: Duration = Duration::from_secs(5);
 
-/// For the page
-static SO_FAR: Mutex<SoFar> = Mutex::new(SoFar { asked: 0, answered_at: None, failed: 0 });
+/// For the page. Also locked while the clock is set, so that a server and the page do not do that at once
+static SO_FAR: Mutex<SoFar> = Mutex::new(SoFar { asked: 0, answered_at: None, failed: 0, servers: 0 });
 /// The clock was set on the page, and no server has answered since
 static BY_HAND: AtomicBool = AtomicBool::new(false);
 
-/// As stored at boot: a change restarts us. If it makes no sense, nobody is asked, or it might be one that is not wanted
+/// As stored at boot: a change restarts us. If it cannot be read or makes no sense, nobody is asked, or it might be one that is
+/// not wanted
 fn source() -> Source<'static> {
-    static CHOSEN: OnceLock<String> = OnceLock::new();
-    let chosen = CHOSEN.get_or_init(|| settings::get(settings::TIME_KEY).unwrap_or_default());
-    Source::parse(chosen).unwrap_or(Source::Nobody)
+    static CHOSEN: OnceLock<Option<String>> = OnceLock::new();
+    let chosen = CHOSEN.get_or_init(settings::time_source).as_deref();
+    chosen.and_then(Source::parse).unwrap_or(Source::Nobody)
 }
 
-fn so_far() -> SoFar {
-    *SO_FAR.lock().unwrap_or_else(PoisonError::into_inner)
+fn so_far() -> MutexGuard<'static, SoFar> {
+    SO_FAR.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Asks for the time while Wi-Fi is connected
@@ -76,7 +77,9 @@ fn check<const N: usize>(asking: &mut Asking<N>, servers: &[&str; N]) {
     let Some(i) = asking.due(sys::uptime_s()) else { return };
     let server = servers[i];
     info!("asking {server} for the time");
-    let got = match ask(server) {
+    let answer = ask(server);
+    let mut sofar = so_far();
+    let got = match answer {
         Ok(Reply::Time(utc)) => {
             sys::set_clock(utc);
             BY_HAND.store(false, Relaxed);
@@ -94,7 +97,7 @@ fn check<const N: usize>(asking: &mut Asking<N>, servers: &[&str; N]) {
     };
     // Finding the name can take a while, too. The next question counts from here
     asking.got(sys::uptime_s(), sys::local_time().is_some(), got);
-    *SO_FAR.lock().unwrap_or_else(PoisonError::into_inner) = asking.so_far;
+    *sofar = asking.so_far;
 }
 
 /// One packet there and one back. What is not an answer to it does not end the wait
@@ -122,7 +125,8 @@ fn ask(server: &str) -> std::io::Result<Reply> {
 /// `utc=<seconds since 1970>`: sets the clock by that of the browser. Nothing is stored
 pub fn set(body: &str) -> web::Reply {
     let utc = body.strip_prefix("utc=").and_then(|v| v.parse().ok()).filter(|&v| sntp::possible(v)).ok_or("時刻が正しくありません")?;
-    if !source().settable(so_far().state(sys::local_time().is_some())) {
+    let sofar = so_far();
+    if !source().settable(sofar.state(sys::local_time().is_some())) {
         return Err("時刻は、時刻サーバーに合わせています");
     }
     info!("the clock is set on the page");
@@ -133,7 +137,7 @@ pub fn set(body: &str) -> web::Reply {
 
 /// `clock` in /api/status
 pub fn status(out: &mut String) -> std::fmt::Result {
-    let (set, sofar) = (sys::local_time().is_some(), so_far());
+    let (set, sofar) = (sys::local_time().is_some(), *so_far());
     let (from, state) = (source(), sofar.state(set));
     write!(out, r#","clock":{{"from":"{}","state":"{}","asked":{},"failed":{}"#, from.name(), state.name(), sofar.asked, sofar.failed)?;
     if set {

@@ -289,6 +289,12 @@ pub fn time_source_changed() -> bool {
     store.get_str(TIME_CHANGED, &mut [0; 4]).is_some() && store.remove(TIME_CHANGED).is_ok()
 }
 
+/// [`TIME_KEY`] as stored, empty if it is not. None if that cannot be read
+pub fn time_source() -> Option<String> {
+    let mut buf = [0; MAX_VALUE + 1];
+    ITEMS.get()?.1.try_str(&nvs_key(TIME_KEY), &mut buf).ok().map(|v| v.unwrap_or_default().to_owned())
+}
+
 fn nvs_key(key: &str) -> String {
     format!("s.{key}")
 }

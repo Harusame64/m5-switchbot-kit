@@ -19,10 +19,10 @@ Object.assign(ANS,{'時刻サーバーは、名前か IP アドレスだけを�
 let again=0;
 // Seconds by which the clock of the device is ahead of this browser's. What it asks: nobody answers, and there is no time
 const ahead=()=>J.clock?.utc?J.clock.utc-Math.round((J.at||Date.now())/1000):0,wrong=()=>Math.abs(ahead())>=120;
-const mute=()=>J.clock?.failed>=(J.clock.from=='own'?1:2),notime=()=>!!J&&!J.time&&(J.clock?.from=='off'||mute());
+const mute=()=>J.clock?.failed>=(J.clock?.from=='own'?1:2),notime=()=>!!J&&!J.time&&(J.clock?.from=='off'||mute());
 const way=()=>{const w=item('ntp');return U.clk??(w=='off'?'off':w?'own':'auto')},own=()=>U.ntps??(item('ntp')=='off'?'':item('ntp'));
 const here=()=>J.time?clock(-ahead()):hm((Date.now()/1000-new Date().getTimezoneOffset()*60)%86400);
-const clockst=()=>{const c=J.clock,k=L.ck;if(!c)return'';const no=c.from=='own'?k.failo(esc(item('ntp'))):k.fail;
+const clockst=()=>{const c=J.clock,k=L.ck;if(!c)return'';const no=c.from=='own'?k.failo(esc(item('ntp')||k.srv)):k.fail;
 if(!J.time)return`<p class="${notime()?'warn':'sub'}">${c.from=='off'?k.none:mute()?no:k.getting}</p>`;
 return`<p>${clock()}（${c.byHand?k.hand:c.state=='confirmed'?k.ago(c.age):c.from=='off'||c.state=='unconfirmed'?k.on:k.soon}）</p>${wrong()?`<p class="warn">${c.settable?k.gap(Math.round(Math.abs(ahead())/60)):k.you}</p>`:''}${c.state=='unconfirmed'&&!c.byHand?`<p class="warn">${no}</p>`:''}`};
 const clockform=()=>{const w=way(),k=L.ck;return`<label>${k.by}<select id="cm">${Object.entries(k.ways).map(([v,t])=>`<option value="${v}"${v==w?' selected':''}>${t}</option>`).join('')}</select></label>${w=='own'?`<label>${k.srv}<input id="cq" data-k="ntps" value="${esc(own())}" maxlength="63" placeholder="192.168.1.1" autocapitalize="none" autocomplete="off" spellcheck="false"></label>`:''}${w!='auto'?`<p class="sub" style="margin-top:-8px">${w=='own'?k.ownn:k.offn}</p>`:''}<div style="margin-top:-8px">${clockst()}${J.clock?.settable&&(J.time||notime())?`${again?`<p class="warn">${k.sure(clock(),here())}</p>`:''}<button class="${again||!J.time?'main':'line'}" id="cj" style="margin-top:8px">${k.set(here())}</button>`:''}</div>`};

@@ -52,7 +52,7 @@ pub enum State {
     Kept,
     /// The last question was answered
     Confirmed,
-    /// The clock goes on, but the last question was not answered
+    /// The clock goes on, but none of the servers answered
     Unconfirmed,
 }
 
@@ -75,6 +75,8 @@ pub struct SoFar {
     pub answered_at: Option<u32>,
     /// How many in a row were not answered, up to now
     pub failed: u32,
+    /// How many servers there are
+    pub servers: u32,
 }
 
 impl SoFar {
@@ -82,7 +84,7 @@ impl SoFar {
     pub fn state(&self, set: bool) -> State {
         match self.answered_at {
             _ if !set => State::Unknown,
-            _ if self.failed > 0 => State::Unconfirmed,
+            _ if self.failed > 0 && self.failed >= self.servers => State::Unconfirmed,
             None => State::Kept,
             Some(_) => State::Confirmed,
         }
@@ -110,7 +112,7 @@ impl<const N: usize> Asking<N> {
             Clock::Crashed => 60 + random % 120,
             Clock::Kept => 300 + random % 3300,
         };
-        Self { server: 0, next, since: next, not_before: [0; N], so_far: SoFar::default() }
+        Self { server: 0, next, since: next, not_before: [0; N], so_far: SoFar { servers: N as u32, ..SoFar::default() } }
     }
 
     /// Every few seconds while connected. The place in the list of the server to ask now. Then tell [`Self::got`]
@@ -213,6 +215,15 @@ mod tests {
         let mut a = Asking::<1>::new(5, Clock::Chosen, 1234);
         assert_eq!(run(&mut a, 5, 60, true, |_, _| Got::Nothing), [(5, 0)]);
         assert_eq!(a.so_far.state(true), State::Unconfirmed);
+    }
+
+    #[test]
+    fn one_silent_server_is_not_all() {
+        let mut a = Asking::<2>::new(0, Clock::Chosen, 0);
+        run(&mut a, 0, WAIT_S - 1, true, |_, _| Got::Nothing);
+        assert_eq!((a.so_far.failed, a.so_far.state(true)), (1, State::Kept));
+        run(&mut a, WAIT_S - 1, 2 * WAIT_S - 1, true, |_, _| Got::Nothing);
+        assert_eq!((a.so_far.failed, a.so_far.state(true)), (2, State::Unconfirmed));
     }
 
     #[test]

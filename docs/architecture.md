@@ -82,7 +82,7 @@ needed to read them.
 | `Stopping` | Sending OFF and checking the result | `Idle` when the plug is confirmed OFF, or when it answers OFF 3 times but still says ON: then a person is turning it ON again |
 
 Times are in seconds since the device started. For the time of day, use `sbl_base::clock()`. It returns `None` until the
-clock has been set over the network. It runs in UTC. `core/src/zone.rs` turns that into local time, with
+clock has been set, by a time server or on the web page. It runs in UTC. `core/src/zone.rs` turns that into local time, with
 the time zone from the settings (Japan if none is chosen). The web page works out the rules for summer time from what the browser knows.
 
 When summer time begins, what was set for the hour that is left out comes right after it. If a span or a time for turning OFF also
@@ -113,9 +113,9 @@ is less than 10 seconds off, it runs a little faster or slower until it is right
 automation.
 
 `clock` in `/api/status` shows `from` (`auto`, `own` or `off`), and the `state`: `unknown`, `kept` (from before the restart), `confirmed`, or `unconfirmed` (the clock is
-running, but the last attempt failed). `asked` is how many times it has asked since boot, `failed` how many of the
+running, but no server answers). `asked` is how many times it has asked since boot, `failed` how many of the
 last questions in a row had no answer, and `age` (present once an answer has arrived) is the seconds since the last answer.
-`utc` is the clock itself, in seconds since 1970. `byHand` says that it was set on the page, `settable` that it can be.
+`utc` (present while the clock is set) is the clock itself, in seconds since 1970. `byHand` says that it was set on the page, `settable` that it can be.
 
 Before you put another server into `TIME_SERVERS` (in `firmware/src/clock.rs`), read its rules. `pool.ntp.org` does not allow
 products to use it as their default, and `ntp.nict.jp` allows at most 20 requests an hour on average. Name the server in
