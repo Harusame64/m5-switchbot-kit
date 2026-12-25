@@ -37,8 +37,8 @@ static APP: App = App {
     task: Some(Task { run, stack: 12 * 1024 }),
     settings: &SETTINGS,
     idle: Some(sbl_base::Idle { every_ms: 60, paint: state::picture, view: None }),
-    button: None,
-    moved: None,
+    button: Some(state::button),
+    moved: Some(state::moved),
     choose: None,
     keeps: |m| CONFIG.get().is_some_and(|c| [c.meter, c.plug].contains(&Some(m))),
 };

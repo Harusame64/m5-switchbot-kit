@@ -31,8 +31,10 @@ struct Shown {
     repeat: bool,
     /// The app wants the address shown once
     asked: bool,
+    /// The app shows something that must be seen at night too
+    awake: bool,
 }
-static SHOWN: Mutex<Shown> = Mutex::new(Shown { password: None, address: None, repeat: false, asked: false });
+static SHOWN: Mutex<Shown> = Mutex::new(Shown { password: None, address: None, repeat: false, asked: false, awake: false });
 
 /// What the LEDs were last sent (25 in GRB order). For checking (`led` in /api/status)
 static SENT: Mutex<Bytes> = Mutex::new(BLANK);
@@ -66,6 +68,10 @@ pub fn show_result(address: String) {
 /// Shows the address once, like a long press (a red dot if not connected). Shaking or pressing ends it
 pub fn show_address() {
     shown().asked = true;
+}
+/// The idle picture that is being painted must be seen at night too, for as long as this is called with every one
+pub fn stay_awake() {
+    shown().awake = true;
 }
 /// Some when connected, None when disconnected
 pub fn set_address(a: Option<String>) {
@@ -241,6 +247,9 @@ fn run(
             let resting = rest.is_some_and(|after| ms.wrapping_sub(touched) >= after);
             if tick.is_multiple_of((idle.every_ms / TICK_MS as u32).max(1)) {
                 picture = if dark { Picture::default() } else { (idle.paint)(ms) };
+                if std::mem::take(&mut shown().awake) {
+                    (woke, touched) = (Some(ms), ms);
+                }
                 leds.show_picture(&picture);
                 if picture != Picture::default() {
                     lit = Some(ms);

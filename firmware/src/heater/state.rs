@@ -1,13 +1,14 @@
-//! State shown on the page, and switching home mode from the page.
+//! State shown on the page and the LEDs, and switching home mode from the page or by hand (see heater_core::hand).
 use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use esp_idf_svc::http::server::EspHttpServer;
 use esp_idf_svc::http::Method;
+use heater_core::hand::{house, Hand, Home, Press};
 use heater_core::idle::{self, Tone, View};
 use heater_core::wire::{Mode, Status};
 use sbl_base::art::{self, Now};
-use sbl_base::{change, cloud, Picture, Reply, Store};
+use sbl_base::{change, cloud, uptime_ms, Move, Picture, Reply, Store};
 use sbl_core::art::{Art, Scene};
 
 pub const HANDLERS: usize = 1 + art::HANDLERS;
@@ -17,7 +18,7 @@ struct Shown {
     status: Option<Status>,
     seq: u32,
     done: i64,
-    /// Home mode requested from the page. None once sent
+    /// Home mode requested from the page or by the button. None once sent
     home_request: Option<bool>,
     /// Sending home mode to AWS
     home_sending: bool,
@@ -44,12 +45,64 @@ pub fn sent(result: &anyhow::Result<Status>, seq: u32) {
     });
 }
 
+/// The mutex is held only for a moment, and never together with SHOWN
+static HAND: Mutex<Hand> = Mutex::new(Hand::new());
+
+fn hand() -> MutexGuard<'static, Hand> {
+    HAND.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn moved(what: Move) {
+    if what == Move::Shaken && hand().shaken(uptime_ms()) {
+        sbl_base::show_address();
+    }
+}
+
+/// Without a shake before it, a press shows the address
+pub fn button() {
+    let press = hand().press(uptime_ms());
+    match press {
+        Press::Home => {}
+        Press::Address => return sbl_base::show_address(),
+        Press::Nothing => return,
+    }
+    with(|s| {
+        let home = s.home();
+        // While switching, or before AWS has told us the state, a press does nothing
+        if let (Some(on), false) = (home.on, home.busy) {
+            s.request(!on);
+        }
+    });
+}
+
+impl Shown {
+    fn home(&self) -> Home {
+        Home {
+            on: self.status.as_ref().and_then(|s| s.home),
+            busy: self.home_request.is_some() || self.home_sending,
+            failed: self.home_error,
+        }
+    }
+
+    fn request(&mut self, home: bool) {
+        self.home_request = Some(home);
+        self.home_error = false;
+    }
+}
+
 /// How often to look at the state for the dots (ms)
 const LOOK_MS: u32 = 210;
 static DOTS: Mutex<Option<(u32, View)>> = Mutex::new(None);
 
-/// The chosen LED picture. When something is wrong, the health dot shows over any of them, unless they are off
+/// The house after a shake, otherwise the chosen LED picture. When something is wrong, the health dot shows over any of them, unless they are off
 pub fn picture(ms: u32) -> Picture {
+    let mut home = with(|s| s.home());
+    let card = hand().card(ms, home.busy);
+    if let Some(card) = card {
+        home.failed &= card.pressed;
+        sbl_base::stay_awake(); // also at night, or a press would switch what nobody sees
+        return house(home, card.age);
+    }
     let v = {
         let mut dots = DOTS.lock().unwrap_or_else(PoisonError::into_inner);
         match *dots {
@@ -163,10 +216,7 @@ fn set_home(body: &str) -> Reply {
         "value=0" => false,
         _ => return Err("入力内容が正しくありません"),
     };
-    with(|s| {
-        s.home_request = Some(home);
-        s.home_error = false;
-    });
+    with(|s| s.request(home));
     Ok(())
 }
 
@@ -182,7 +232,7 @@ pub fn status(out: &mut String) -> std::fmt::Result {
                 out.push('"');
             }
         }
-        if s.home_request.is_some() || s.home_sending {
+        if s.home().busy {
             out.push_str(r#","homeBusy":true"#);
         }
         if s.home_error {

@@ -4,6 +4,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod follow;
+pub mod hand;
 pub mod idle;
 pub mod json;
 pub mod wire;
