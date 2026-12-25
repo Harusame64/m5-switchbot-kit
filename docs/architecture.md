@@ -89,11 +89,34 @@ When summer time begins, what was set for the hour that is left out comes right 
 lies in that hour, it may be left out. When summer time ends, a set time does not come twice, but a span that begins in the repeated
 hour begins twice: a Bot with such a span is pressed twice.
 
+## The clock
+
+The device asks a time server on the internet (SNTP, a simple form of NTP). `core/src/asking.rs` decides when to ask which one,
+`core/src/sntp.rs` makes the question and checks the answer, and `net.rs` sends one packet for each question. We do not use the
+SNTP client of ESP-IDF, because it asks again by itself and does not tell us that a server refuses.
+
+| When | What happens |
+|---|---|
+| After a power cut | It asks at once. If nobody answers, it tries 6 times quickly and then more slowly |
+| After an orderly restart, such as the one at 3:00 | The clock goes on. It asks after 5 to 60 minutes, so that not all devices ask at the same moment |
+| After a crash | The clock may be wrong, so it is forgotten. It asks after 1 to 3 minutes |
+| After an answer | It asks again after 12 hours. If that fails, it tries the next server, then waits an hour |
+| A server refuses (`DENY`, `RSTR` or `RATE`) | That server is left alone for 24 hours, or until the next restart |
+
+While there is no clock, conditions with a day or a time answer "cannot tell". A timed ON does not need it. If the clock is less than
+10 seconds off, it runs a little faster or slower until it is right. So it does not jump back over the start of an automation.
+
+`clock` in `/api/status` shows the `state`: `unknown`, `kept` (from before the restart), `confirmed`, or `unconfirmed` (the last
+questions had no answer). `asked` is how many questions there were, and `age` the seconds since the last answer.
+
+Before you put another server into `TIME_SERVERS`, read its rules. `pool.ntp.org` does not allow products to use it as their
+default, and `ntp.nict.jp` allows at most 20 questions an hour.
+
 ## Threads and locks
 
 | Thread | What it does | Stack |
 |---|---|---|
-| main | Starts everything, then looks after Wi-Fi | 10 KB |
+| main | Starts everything, then looks after Wi-Fi and the clock | 10 KB |
 | `ble` | Repeats: receive for 2 seconds, call `App::decide`, send at most one command | 7 KB |
 | HTTP server | The web page and `/api/...` | 7 KB |
 | `ui` | Button, LEDs, display and motion sensor. Calls `App::idle`, `button` and `moved` | small |
