@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use esp_idf_svc::http::server::EspHttpServer;
 use esp_idf_svc::http::Method;
-use heater_core::hand::{house, Hand, Home};
+use heater_core::hand::{house, Hand, Home, Press};
 use heater_core::idle::{self, Tone, View};
 use heater_core::wire::{Mode, Status};
 use sbl_base::art::{self, Now};
@@ -60,9 +60,11 @@ pub fn moved(what: Move) {
 
 /// Without a shake before it, a press shows the address
 pub fn button() {
-    if !hand().press(uptime_ms()) {
-        sbl_base::show_address();
-        return;
+    let press = hand().press(uptime_ms());
+    match press {
+        Press::Home => {}
+        Press::Address => return sbl_base::show_address(),
+        Press::Nothing => return,
     }
     with(|s| {
         let home = s.home();
@@ -98,6 +100,7 @@ pub fn picture(ms: u32) -> Picture {
     let card = hand().card(ms, home.busy);
     if let Some(card) = card {
         home.failed &= card.pressed;
+        sbl_base::stay_awake(); // also at night, or a press would switch what nobody sees
         return house(home, card.age);
     }
     let v = {

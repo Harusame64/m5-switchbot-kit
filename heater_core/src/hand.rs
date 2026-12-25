@@ -4,6 +4,8 @@ use sbl_core::art::Picture;
 
 /// How long the house shows after the last shake or press
 pub const SHOW_MS: u32 = 10_000;
+/// A press this soon after the house came up is still from shaking
+const STILL_MS: u32 = 500;
 
 #[derive(Debug, Clone, Copy)]
 struct Shown {
@@ -20,6 +22,15 @@ pub struct Card {
     pub age: u32,
     /// Whether the button was pressed since it came up. What went wrong before that is old news
     pub pressed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    /// Switch home mode
+    Home,
+    /// The house does not show, so the press is not for it
+    Address,
+    Nothing,
 }
 
 /// `now` is milliseconds since boot (may wrap around)
@@ -52,15 +63,15 @@ impl Hand {
         next
     }
 
-    /// True if the press is for home mode, false if the house does not show
-    pub fn press(&mut self, now: u32) -> bool {
-        if self.card(now, false).is_none() {
-            return false;
+    pub fn press(&mut self, now: u32) -> Press {
+        let Some(card) = self.card(now, false) else { return Press::Address };
+        if card.age < STILL_MS {
+            return Press::Nothing;
         }
         if let Some(s) = &mut self.0 {
             (s.at, s.pressed) = (now, true);
         }
-        true
+        Press::Home
     }
 }
 
@@ -104,12 +115,12 @@ mod tests {
     #[test]
     fn home_mode_then_the_address_and_around_again() {
         let mut h = Hand::new();
-        assert!(!h.press(0), "a press alone switches nothing");
+        assert_eq!(h.press(0), Press::Address, "a press alone switches nothing");
         assert!(!h.shaken(1_000));
         assert_eq!(h.card(1_500, false), Some(Card { age: 500, pressed: false }));
         assert!(h.shaken(2_000));
         assert_eq!(h.card(2_000, false), None);
-        assert!(!h.press(2_100));
+        assert_eq!(h.press(2_100), Press::Address);
         assert!(!h.shaken(3_000));
     }
 
@@ -118,9 +129,10 @@ mod tests {
         let mut h = Hand::new();
         h.shaken(0);
         assert!(h.card(SHOW_MS - 1, false).is_some());
-        assert!(!h.press(SHOW_MS), "too late: nobody sees the house any more");
+        assert_eq!(h.press(SHOW_MS), Press::Address, "too late: nobody sees the house any more");
         assert!(!h.shaken(SHOW_MS + 1), "starts again at home mode");
-        assert!(h.press(SHOW_MS + 5_000));
+        assert_eq!(h.press(SHOW_MS + 100), Press::Nothing, "still shaking");
+        assert_eq!(h.press(SHOW_MS + 5_000), Press::Home);
         assert!(h.card(2 * SHOW_MS + 4_000, false).is_some_and(|c| c.pressed), "a press keeps it");
         assert_eq!(h.card(2 * SHOW_MS + 5_000, false), None);
     }
@@ -129,7 +141,7 @@ mod tests {
     fn it_stays_until_the_result_is_there() {
         let mut h = Hand::new();
         h.shaken(0);
-        assert!(h.press(1_000));
+        assert_eq!(h.press(1_000), Press::Home);
         for t in (1_000..60_000).step_by(500) {
             assert!(h.card(t, true).is_some());
         }
@@ -145,7 +157,7 @@ mod tests {
         let mut h = Hand::new();
         h.shaken(u32::MAX - 100);
         assert_eq!(h.card(399, false).map(|c| c.age), Some(500));
-        assert!(h.press(1_000));
+        assert_eq!(h.press(1_000), Press::Home);
         assert!(h.card(990, false).is_some());
     }
 
