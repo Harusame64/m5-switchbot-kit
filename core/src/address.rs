@@ -24,7 +24,7 @@ pub enum How {
     Outside,
     /// Another device has it. The router's is in use
     Taken,
-    /// It could not be set. The router's is in use
+    /// It could not be set, or nobody can tell whether it is free. The router's is in use
     Failed,
 }
 
@@ -60,14 +60,17 @@ impl Lease {
         ip & !hosts == wanted_bits & !hosts && wanted != self.router && ![0, hosts].contains(&(wanted_bits & hosts))
     }
 
-    /// `taken` asks the network whether another device has the address. Only asked if that matters
-    pub fn decide(&self, wanted: Option<Ipv4Addr>, taken: impl FnOnce(Ipv4Addr) -> bool) -> How {
+    /// `taken` asks the network whether another device has the address: None if it cannot tell. Only asked if that matters
+    pub fn decide(&self, wanted: Option<Ipv4Addr>, taken: impl FnOnce(Ipv4Addr) -> Option<bool>) -> How {
         match wanted {
             None => How::Auto,
             Some(w) if w == self.ip => How::Granted,
             Some(w) if !self.fits(w) => How::Outside,
-            Some(w) if taken(w) => How::Taken,
-            Some(_) => How::Fixed,
+            Some(w) => match taken(w) {
+                Some(false) => How::Fixed,
+                Some(true) => How::Taken,
+                None => How::Failed,
+            },
         }
     }
 }
@@ -109,11 +112,12 @@ mod tests {
 
     #[test]
     fn deciding() {
-        let never = |_| -> bool { panic!("nobody needs to be asked") };
+        let never = |_| -> Option<bool> { panic!("nobody needs to be asked") };
         assert_eq!(HOME.decide(None, never), How::Auto);
         assert_eq!(HOME.decide(Some(HOME.ip), never), How::Granted);
         assert_eq!(HOME.decide(Some(ip(192, 168, 0, 50)), never), How::Outside); // after a change of the router
-        assert_eq!(HOME.decide(Some(ip(192, 168, 1, 50)), |_| true), How::Taken);
-        assert_eq!(HOME.decide(Some(ip(192, 168, 1, 50)), |_| false), How::Fixed);
+        assert_eq!(HOME.decide(Some(ip(192, 168, 1, 50)), |_| Some(true)), How::Taken);
+        assert_eq!(HOME.decide(Some(ip(192, 168, 1, 50)), |_| Some(false)), How::Fixed);
+        assert_eq!(HOME.decide(Some(ip(192, 168, 1, 50)), |_| None), How::Failed);
     }
 }

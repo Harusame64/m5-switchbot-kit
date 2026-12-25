@@ -71,17 +71,17 @@ On the device itself:
 If you use more than one device, **let only one of them operate each plug**. The name of a device
 (`http://name.local/`) can be changed in its settings.
 
-### Always the same IP address
+### Fixed IP address
 
 You only need this if you open the page by its IP address, for example because `switchbot.local` does not work on your phone. There are two ways:
 
-- **On the router** (safer): look for "DHCP reservation" or "static DHCP" in its settings, and enter the MAC address of the device. You find
+- **On the router** (safer): look for "DHCP reservation" or "static DHCP" in its settings, and enter the MAC address of the device. You can find
   the MAC address under **Settings** → **This device**.
-- **On the device**: turn on **Fixed IP address** under **Settings** → **This device**. The present address is filled in: just save it. To choose another
-  one, change only the last number, and take one that your router does not give to others (see its "DHCP range").
+- **On the device**: turn on **Fixed IP address** under **Settings** → **This device**. The current address is filled in, and you can simply save it. To be sure
+  that no other device ever gets it, change the last number to one outside the range that your router gives out ("DHCP range").
 
 The device still asks the router first. If the address is in use by another device or does not belong to your network, for example after you
-changed your router, it works with the address from the router, and the page tells you. The name `switchbot.local` keeps working in any case.
+changed your router, it works with the address from the router, and the page tells you. Where `.local` names work, you can still open the page by its name.
 
 ## Other ESP32 boards
 

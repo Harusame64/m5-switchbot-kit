@@ -21,13 +21,13 @@ else if(s.secret){i.type='password';i.placeholder=s.set?'保存済み（変え�
 h.textContent=s.hint;l.append(i,h);return l};
 const load=async()=>{try{items=(await(await fetch('/api/settings')).json()).items;f.replaceChildren(...items.map(field));$('save').disabled=false;if(items.some(s=>s.pick))look()}
 catch(e){$('msg').textContent='読めません'}};
-$('save').onclick=async()=>{const v=s=>f.elements[s.key].value;
+$('save').onclick=async()=>{const v=s=>s.key==='ip'?f.elements.ip.value.trim():f.elements[s.key].value;
 const body=items.filter(s=>s.secret?v(s)!=='':v(s)!==s.value).map(s=>`${s.key}=${v(s)}`).join('\n');
 if(!body){$('msg').textContent='変えた項目がありません';return}
 if(/[\r\t]/.test(body)){$('msg').textContent='改行やタブは使えません';return}
 $('save').disabled=true;$('msg').textContent='保存しています…';
 try{const r=await fetch('/api/settings',{method:'POST',headers:{'X-SBL':'1'},body});
 if(r.ok){$('msg').textContent='保存しました。再起動しています（20 秒ほど）…';const h=f.elements.host,to=h&&h.value!==items.find(s=>s.key==='host').value&&location.hostname.endsWith('.local')?`http://${h.value||items.find(s=>s.key==='host').default||'switchbot'}.local/`:'/';
-setTimeout(()=>location.href=to,20000)}
+const ip=f.elements.ip&&v({key:'ip'});setTimeout(()=>location.href=ip&&ip!==items.find(s=>s.key==='ip').value?`http://${ip}/`:to,20000)}
 else{$('msg').textContent=await r.text();$('save').disabled=false}}catch(e){$('msg').textContent='送れません';$('save').disabled=false}};
 load()</script>

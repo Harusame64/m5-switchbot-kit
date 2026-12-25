@@ -248,7 +248,8 @@ pub fn station_index() -> Option<u32> {
 }
 
 /// Whether some device has answered for this address (after a ping: also one that ignores pings)
-pub fn answered_for(ip: std::net::Ipv4Addr) -> bool {
+/// None if lwIP cannot be asked
+pub fn answered_for(ip: std::net::Ipv4Addr) -> Option<bool> {
     extern "C" {
         // lwIP (etharp.h); not among the generated bindings
         fn etharp_find_addr(netif: *mut c_void, ip: *const u32, mac: *mut *mut c_void, found: *mut *const u32) -> isize;
@@ -268,13 +269,15 @@ pub fn answered_for(ip: std::net::Ipv4Addr) -> bool {
     }
     let esp = station();
     if esp.is_null() {
-        return false;
+        return None;
     }
     // SAFETY: the interface lives as long as the program; tcpip_exec returns only after `ask` has run
     unsafe {
         let mut q = Question { netif: sys::esp_netif_get_netif_impl(esp), ip: u32::from_ne_bytes(ip.octets()), yes: false };
-        sys::esp_netif_tcpip_exec(Some(ask), std::ptr::from_mut(&mut q).cast());
-        q.yes
+        if q.netif.is_null() || sys::esp_netif_tcpip_exec(Some(ask), std::ptr::from_mut(&mut q).cast()) != sys::ESP_OK {
+            return None;
+        }
+        Some(q.yes)
     }
 }
 

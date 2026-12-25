@@ -129,20 +129,25 @@ pub fn check_address(wanted: Ipv4Addr) -> web::Reply {
     if wanted == ip {
         return Ok(());
     }
-    match lease.decide(Some(wanted), taken) {
-        How::Outside => Err("その IP アドレスは、この Wi-Fi では使えません。いまのアドレスの最後の数字だけを変えてください"),
+    // Compared with the address in use: the one that the router gave may belong to another device by now
+    match (Lease { ip, ..lease }).decide(Some(wanted), taken) {
+        How::Outside => Err("その IP アドレスは、この Wi-Fi では使えません。いまのアドレスの最後の数字だけを、別の数字に変えてください"),
+        How::Failed => Err("その IP アドレスが空いているか、確かめられませんでした。もう一度保存してください"),
         How::Taken => Err("その IP アドレスは、ほかの機器が使っています"),
         _ => Ok(()),
     }
 }
 
-/// Asks the network whether another device has the address. Even one that ignores pings has to say where it is
-fn taken(ip: Ipv4Addr) -> bool {
-    let Some(index) = sys::station_index() else { return false };
+/// Asks the network whether another device has the address. Even one that ignores pings has to say where it is.
+/// None if we could not ask
+fn taken(ip: Ipv4Addr) -> Option<bool> {
     let wait = Duration::from_millis(700);
     let conf = ping::Configuration { count: 2, interval: wait, timeout: wait, ..Default::default() };
-    let pinged = EspPing::new(index).ping(ip, &conf).is_ok_and(|s| s.received > 0);
-    pinged || sys::answered_for(ip)
+    let pings = EspPing::new(sys::station_index()?).ping(ip, &conf).map_err(|e| warn!("cannot ask for {ip}: {e}")).ok()?;
+    if pings.transmitted == 0 {
+        return None;
+    }
+    Some(pings.received > 0 || sys::answered_for(ip)?)
 }
 
 /// Whether we are in setup mode (not joined to the home Wi-Fi)
@@ -224,41 +229,52 @@ fn station(
 /// never lock anybody out, and after a change of the router we are still found
 #[inline(never)]
 fn join(wifi: &mut Wifi, nvs: &EspDefaultNvsPartition, wanted: Option<Ipv4Addr>) -> anyhow::Result<String> {
-    let before = HOME.lock().unwrap_or_else(PoisonError::into_inner).take();
-    if matches!(before, Some((_, _, How::Fixed | How::Failed))) {
-        sys::free_address()?;
-    }
+    *HOME.lock().unwrap_or_else(PoisonError::into_inner) = None;
     if let Some(ip) = wanted {
-        // Where ESP-IDF keeps the last address, which it asks for. If the router agrees, it also keeps others from getting it
+        // Where ESP-IDF (dhcp_state.c of 5.5) keeps the last address, which it asks for. If the router agrees, it also keeps
+        // others from getting it
         let wish = sys::station_index().ok_or(anyhow::anyhow!("no interface")).and_then(|i| {
             Ok(EspNvs::new(nvs.clone(), "dhcp_state", true)?.set_u32(&(i - 1).to_string(), u32::from_ne_bytes(ip.octets()))?)
         });
         let _ = wish.map_err(|e| warn!("cannot ask the router for {ip}: {e}"));
     }
+    // It may still be off since the last connection
+    sys::free_address()?;
     connect(wifi)?;
-    let now = || wifi.wifi().sta_netif().get_ip_info();
-    let info = now()?;
-    let mut lease = Lease { ip: info.ip, router: info.subnet.gateway, bits: info.subnet.mask.0 };
-    let mut how = lease.decide(wanted, taken);
-    let mut ip = lease.ip;
+    let home = settle(wifi, wanted).inspect_err(|_| {
+        // Otherwise we would stay connected without an address, and never try again
+        let _ = wifi.disconnect();
+    })?;
+    let (_, ip, how) = home;
+    info!("address {ip} ({})", how.name());
+    *HOME.lock().unwrap_or_else(PoisonError::into_inner) = Some(home);
+    Ok(ip.to_string())
+}
+
+/// Connected, with an address from the router: takes the wanted one if possible
+fn settle(wifi: &Wifi, wanted: Option<Ipv4Addr>) -> anyhow::Result<(Lease, Ipv4Addr, How)> {
+    let given = lease(wifi)?;
+    let how = given.decide(wanted, taken);
     match (how, wanted) {
-        (How::Fixed, Some(w)) => match sys::fix_address(w) {
-            Ok(()) => ip = w,
-            Err(e) => {
-                warn!("cannot use {w}: {e}; back to an address from the router");
-                how = How::Failed;
-                sys::free_address()?;
-                wifi.wait_netif_up()?;
-                ip = wifi.wifi().sta_netif().get_ip_info()?.ip;
-                lease.ip = ip;
-            }
-        },
-        (How::Outside | How::Taken, Some(w)) => warn!("{w} cannot be used here ({}); using {ip} from the router", how.name()),
+        (How::Fixed, Some(w)) => {
+            let Err(e) = sys::fix_address(w) else { return Ok((given, w, how)) };
+            warn!("cannot use {w}: {e}; back to an address from the router");
+            sys::free_address()?;
+            wifi.wait_netif_up()?;
+            let given = lease(wifi)?;
+            return Ok((given, given.ip, How::Failed));
+        }
+        (How::Outside | How::Taken | How::Failed, Some(w)) => {
+            warn!("{w} cannot be used here ({}); using {} from the router", how.name(), given.ip);
+        }
         _ => {}
     }
-    info!("address {ip} ({})", how.name());
-    *HOME.lock().unwrap_or_else(PoisonError::into_inner) = Some((lease, ip, how));
-    Ok(ip.to_string())
+    Ok((given, given.ip, how))
+}
+
+fn lease(wifi: &Wifi) -> anyhow::Result<Lease> {
+    let info = wifi.wifi().sta_netif().get_ip_info()?;
+    Ok(Lease { ip: info.ip, router: info.subnet.gateway, bits: info.subnet.mask.0 })
 }
 
 fn connect(wifi: &mut Wifi) -> anyhow::Result<String> {
@@ -367,7 +383,9 @@ fn setup_mode(mut wifi: Wifi, nvs: &EspDefaultNvsPartition, has_saved: bool) -> 
                 wifi.set_configuration(&mixed(c))?;
                 let ip = connect(&mut wifi)?;
                 save(nvs, &ssid, &pass)?;
-                Ok(ip)
+                // After the restart we take the fixed address, if it belongs to this network
+                let fixed = settings::get(ADDRESS_KEY).as_deref().and_then(sbl_core::address::parse);
+                Ok(fixed.filter(|f| lease(&wifi).is_ok_and(|l| l.fits(*f))).map_or(ip, |f| f.to_string()))
             });
             heap_line("after the trial");
             match result {
