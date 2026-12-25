@@ -2,6 +2,7 @@
 //! All times are seconds since boot.
 #![cfg_attr(not(test), no_std)]
 
+pub mod address;
 pub mod adv;
 pub mod art;
 pub mod change;

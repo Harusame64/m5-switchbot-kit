@@ -233,3 +233,81 @@ pub fn own_mac() -> [u8; 6] {
         mac
     })
 }
+
+/// The home Wi-Fi's side of the network. Null before Wi-Fi is there
+fn station() -> *mut sys::esp_netif_t {
+    // SAFETY: the name is a C string; it only looks the interface up
+    unsafe { sys::esp_netif_get_handle_from_ifkey(c"WIFI_STA_DEF".as_ptr()) }
+}
+
+/// Number of the interface, for a ping, and the key under which ESP-IDF remembers its last address
+/// (`CONFIG_LWIP_DHCP_RESTORE_LAST_IP`: it asks the router for that one first)
+pub fn station_index() -> Option<u32> {
+    // SAFETY: null gives -1
+    u32::try_from(unsafe { sys::esp_netif_get_netif_impl_index(station()) }).ok().filter(|i| *i > 0)
+}
+
+/// Whether some device has answered for this address (after a ping: also one that ignores pings)
+pub fn answered_for(ip: std::net::Ipv4Addr) -> bool {
+    extern "C" {
+        // lwIP (etharp.h); not among the generated bindings
+        fn etharp_find_addr(netif: *mut c_void, ip: *const u32, mac: *mut *mut c_void, found: *mut *const u32) -> isize;
+    }
+    struct Question {
+        netif: *mut c_void,
+        ip: u32,
+        yes: bool,
+    }
+    unsafe extern "C" fn ask(q: *mut c_void) -> sys::esp_err_t {
+        // SAFETY: the Question below, which waits for us
+        let q = unsafe { &mut *q.cast::<Question>() };
+        let (mut mac, mut found) = (std::ptr::null_mut(), std::ptr::null());
+        // SAFETY: runs in the task of lwIP, as this function needs. An ip4_addr_t is one u32 in network order
+        q.yes = unsafe { etharp_find_addr(q.netif, &q.ip, &mut mac, &mut found) } >= 0;
+        sys::ESP_OK
+    }
+    let esp = station();
+    if esp.is_null() {
+        return false;
+    }
+    // SAFETY: the interface lives as long as the program; tcpip_exec returns only after `ask` has run
+    unsafe {
+        let mut q = Question { netif: sys::esp_netif_get_netif_impl(esp), ip: u32::from_ne_bytes(ip.octets()), yes: false };
+        sys::esp_netif_tcpip_exec(Some(ask), std::ptr::from_mut(&mut q).cast());
+        q.yes
+    }
+}
+
+/// Leaves the address that the router gave and uses this one, with the router and the name servers of the lease
+pub fn fix_address(ip: std::net::Ipv4Addr) -> Result<(), sys::EspError> {
+    let esp = station();
+    let mut info = sys::esp_netif_ip_info_t::default();
+    let mut dns = [sys::esp_netif_dns_info_t::default(); 2];
+    let kinds = [sys::esp_netif_dns_type_t_ESP_NETIF_DNS_MAIN, sys::esp_netif_dns_type_t_ESP_NETIF_DNS_BACKUP];
+    // SAFETY: the interface lives as long as the program (null is refused); the calls copy what they are given
+    unsafe {
+        sys::esp!(sys::esp_netif_get_ip_info(esp, &mut info))?;
+        for (kind, d) in kinds.iter().zip(&mut dns) {
+            sys::esp!(sys::esp_netif_get_dns_info(esp, *kind, d))?;
+        }
+        info.ip.addr = u32::from_ne_bytes(ip.octets());
+        sys::esp!(sys::esp_netif_dhcpc_stop(esp))?;
+        sys::esp!(sys::esp_netif_set_ip_info(esp, &info))?;
+        // Setting the address forgets the name servers
+        for (kind, d) in kinds.iter().zip(&mut dns) {
+            if d.ip.u_addr.ip4.addr != 0 {
+                sys::esp!(sys::esp_netif_set_dns_info(esp, *kind, d))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Back to the address that the router gives
+pub fn free_address() -> Result<(), sys::EspError> {
+    // SAFETY: as above
+    match unsafe { sys::esp_netif_dhcpc_start(station()) } {
+        sys::ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED => Ok(()),
+        e => sys::esp!(e),
+    }
+}

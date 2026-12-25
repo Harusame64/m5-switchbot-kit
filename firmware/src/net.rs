@@ -18,12 +18,14 @@ use esp_idf_svc::sys::EspError;
 use esp_idf_svc::wifi::{
     AccessPointConfiguration, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
 };
+use esp_idf_svc::ping::{self, EspPing};
 use log::{info, warn};
+use sbl_core::address::{How, Lease};
 use sbl_core::dns;
 use sbl_core::text::{host_name_ok, next_host_name, parse_wifi};
 
 use crate::control::{Store, NS};
-use crate::settings::{self, DEFAULT_HOST, HOST_KEY};
+use crate::settings::{self, ADDRESS_KEY, DEFAULT_HOST, HOST_KEY};
 use crate::{heap_line, sys, ui, web, App};
 
 /// Same as the component's default
@@ -103,6 +105,9 @@ impl TimeAsker {
 
 static IN_SETUP: AtomicBool = AtomicBool::new(false);
 
+/// What the router gave us, the address in use, and how that came about
+static HOME: Mutex<Option<(Lease, Ipv4Addr, How)>> = Mutex::new(None);
+
 /// The name we have claimed (before .local). Empty until then
 static HOST: Mutex<String> = Mutex::new(String::new());
 /// The new name when mDNS renamed us. The main loop remembers it (NVS is not written inside mDNS)
@@ -110,6 +115,34 @@ static RENAMED: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn host() -> String {
     HOST.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// The address in use, and how it came about. None while not connected
+pub fn address() -> Option<(Ipv4Addr, How)> {
+    HOME.lock().unwrap_or_else(PoisonError::into_inner).map(|(_, ip, how)| (ip, how))
+}
+
+/// Before an address is stored: whether it could be used now. Err is for the page
+pub fn check_address(wanted: Ipv4Addr) -> web::Reply {
+    let home = *HOME.lock().unwrap_or_else(PoisonError::into_inner);
+    let (lease, ip, _) = home.ok_or("Wi-Fi につながっていません。少ししてから、もう一度保存してください")?;
+    if wanted == ip {
+        return Ok(());
+    }
+    match lease.decide(Some(wanted), taken) {
+        How::Outside => Err("その IP アドレスは、この Wi-Fi では使えません。いまのアドレスの最後の数字だけを変えてください"),
+        How::Taken => Err("その IP アドレスは、ほかの機器が使っています"),
+        _ => Ok(()),
+    }
+}
+
+/// Asks the network whether another device has the address. Even one that ignores pings has to say where it is
+fn taken(ip: Ipv4Addr) -> bool {
+    let Some(index) = sys::station_index() else { return false };
+    let wait = Duration::from_millis(700);
+    let conf = ping::Configuration { count: 2, interval: wait, timeout: wait, ..Default::default() };
+    let pinged = EspPing::new(index).ping(ip, &conf).is_ok_and(|s| s.received > 0);
+    pinged || sys::answered_for(ip)
 }
 
 /// Whether we are in setup mode (not joined to the home Wi-Fi)
@@ -137,7 +170,8 @@ fn station(
 ) -> anyhow::Result<Infallible> {
     wifi.set_configuration(&Configuration::Client(client))?;
     wifi.start()?;
-    let _server = web::serve(Store::open(nvs)?, app)?;
+    let _server = web::serve(Store::open(nvs.clone())?, app)?;
+    let wanted = settings::get(ADDRESS_KEY).as_deref().and_then(sbl_core::address::parse);
     // Claim the name after Wi-Fi is up (first asking whether it is taken)
     let mut mdns = EspMdns::take().map_err(|e| warn!("the name will not work, but the address will: {e}")).ok();
     let mut named_at: Option<u32> = None;
@@ -150,7 +184,7 @@ fn station(
         sys::note_stack(sys::MAIN);
         if !wifi.is_connected().unwrap_or(false) {
             ui::set_address(None);
-            match connect(&mut wifi) {
+            match join(&mut wifi, &nvs, wanted) {
                 Ok(ip) => {
                     info!("Wi-Fi connected http://{ip}/");
                     if let (Some(m), None) = (mdns.as_mut(), named_at) {
@@ -184,6 +218,47 @@ fn station(
         tick = tick.wrapping_add(1);
         std::thread::sleep(Duration::from_secs(5));
     }
+}
+
+/// Joins the home Wi-Fi and sees to the address. The router always gives one first: so we know its network, a wrong address can
+/// never lock anybody out, and after a change of the router we are still found
+#[inline(never)]
+fn join(wifi: &mut Wifi, nvs: &EspDefaultNvsPartition, wanted: Option<Ipv4Addr>) -> anyhow::Result<String> {
+    let before = HOME.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if matches!(before, Some((_, _, How::Fixed | How::Failed))) {
+        sys::free_address()?;
+    }
+    if let Some(ip) = wanted {
+        // Where ESP-IDF keeps the last address, which it asks for. If the router agrees, it also keeps others from getting it
+        let wish = sys::station_index().ok_or(anyhow::anyhow!("no interface")).and_then(|i| {
+            Ok(EspNvs::new(nvs.clone(), "dhcp_state", true)?.set_u32(&(i - 1).to_string(), u32::from_ne_bytes(ip.octets()))?)
+        });
+        let _ = wish.map_err(|e| warn!("cannot ask the router for {ip}: {e}"));
+    }
+    connect(wifi)?;
+    let now = || wifi.wifi().sta_netif().get_ip_info();
+    let info = now()?;
+    let mut lease = Lease { ip: info.ip, router: info.subnet.gateway, bits: info.subnet.mask.0 };
+    let mut how = lease.decide(wanted, taken);
+    let mut ip = lease.ip;
+    match (how, wanted) {
+        (How::Fixed, Some(w)) => match sys::fix_address(w) {
+            Ok(()) => ip = w,
+            Err(e) => {
+                warn!("cannot use {w}: {e}; back to an address from the router");
+                how = How::Failed;
+                sys::free_address()?;
+                wifi.wait_netif_up()?;
+                ip = wifi.wifi().sta_netif().get_ip_info()?.ip;
+                lease.ip = ip;
+            }
+        },
+        (How::Outside | How::Taken, Some(w)) => warn!("{w} cannot be used here ({}); using {ip} from the router", how.name()),
+        _ => {}
+    }
+    info!("address {ip} ({})", how.name());
+    *HOME.lock().unwrap_or_else(PoisonError::into_inner) = Some((lease, ip, how));
+    Ok(ip.to_string())
 }
 
 fn connect(wifi: &mut Wifi) -> anyhow::Result<String> {

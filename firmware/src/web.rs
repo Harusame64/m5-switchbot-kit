@@ -343,6 +343,12 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
     choose::status(&mut line)?;
     line.push_str(r#","host":"#);
     json_str(&mut line, &crate::net::host())?;
+    line.push_str(r#","mac":""#);
+    hex(&mut line, sys::own_mac())?;
+    line.push('"');
+    if let Some((ip, how)) = crate::net::address() {
+        write!(line, r#","ip":"{ip}","ipBy":"{}""#, how.name())?;
+    }
     line.push_str(r#","led":""#);
     crate::ui::write_sent(&mut line)?;
     line.push('"');

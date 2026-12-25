@@ -70,6 +70,8 @@ pub const DEFAULT_HOST: &str = match option_env!("SBL_HOST") {
     _ => "switchbot",
 };
 
+/// Key of the address that this device should always have. Without one, the router decides
+pub const ADDRESS_KEY: &str = "ip";
 
 /// Key of the hours during which the LEDs are off
 pub const NIGHT_KEY: &str = "night";
@@ -87,6 +89,18 @@ static BASE: &[Setting] = &[Setting {
     max: HOST_NAME_MAX,
     default: Some(DEFAULT_HOST),
     check: check_host,
+    legacy: None,
+    pick: None,
+}, Setting {
+    key: ADDRESS_KEY,
+    label: "IP アドレスを固定する",
+    hint: "192.168.1.50 の形。空なら、ルーターが決める。ほかの機器と重なる番号や、この Wi-Fi で使えない番号のときは、\
+           ルーターが決めた番号で動く",
+    secret: false,
+    guards: None,
+    max: 15,
+    default: None,
+    check: |v| crate::net::check_address(sbl_core::address::parse(v).ok_or("IP アドレスは 192.168.1.50 の形で入力してください")?),
     legacy: None,
     pick: None,
 }, Setting {
