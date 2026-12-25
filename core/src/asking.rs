@@ -4,7 +4,8 @@
 //! - The clock is set: twice a day. If no server answers, once an hour. The clock itself is off by about a second a day at most
 //! - After an ordinary restart the clock goes on. All devices of a time zone restart at 3:00, so each waits for a different
 //!   while: those who run the servers ask not to come all at once, nor at a set time of day
-//! - A server that says that we should not ask is left alone for a day
+//! - A server that says that we should not ask is left alone for a day, or until the next restart
+//! - After a crash the clock may be wrong by as much as the slow oscillator was off since the start. That lasts until an answer
 
 /// From one question to the next while looking for a server that answers
 pub const WAIT_S: u32 = 20;
@@ -18,6 +19,9 @@ const RARE_S: u32 = 900;
 pub const EVERY_S: u32 = 12 * 3600;
 /// The clock is set, but no server has answered
 const AGAIN_S: u32 = 3600;
+/// The same server at the soonest, also when it is the only one left: while trying quickly, and after that
+const SAME_QUICK_S: u32 = 2 * WAIT_S;
+const SAME_S: u32 = 2 * SLOW_S;
 const REFUSED_S: u32 = 24 * 3600;
 
 /// How the clock came over the last restart
@@ -70,8 +74,8 @@ pub struct Asking<const N: usize> {
     /// How many in a row did not answer, and since when we have been trying
     failed: u32,
     since: u32,
-    /// Leave it alone until then
-    refused: [u32; N],
+    /// Leave each alone until then
+    not_before: [u32; N],
     /// How many questions there were (packets, unless the name was not found), and when the last answer came
     pub asked: u32,
     pub answered_at: Option<u32>,
@@ -85,7 +89,7 @@ impl<const N: usize> Asking<N> {
             Clock::Doubtful => 60 + random % 240,
             Clock::Kept => 300 + random % 3300,
         };
-        Self { server: 0, next, failed: 0, since: next, refused: [0; N], asked: 0, answered_at: None }
+        Self { server: 0, next, failed: 0, since: next, not_before: [0; N], asked: 0, answered_at: None }
     }
 
     /// Every few seconds while connected. The place in the list of the server to ask now. Then tell [`Self::got`]
@@ -93,9 +97,9 @@ impl<const N: usize> Asking<N> {
         if now < self.next {
             return None;
         }
-        let free = (0..N).map(|i| (self.server + i) % N).find(|&s| now >= self.refused[s]);
+        let free = (0..N).map(|i| (self.server + i) % N).find(|&s| now >= self.not_before[s]);
         let Some(server) = free else {
-            self.next = self.refused.iter().copied().min().unwrap_or(now + REFUSED_S);
+            self.next = self.not_before.iter().copied().min().unwrap_or(now + REFUSED_S);
             return None;
         };
         self.server = server;
@@ -111,13 +115,15 @@ impl<const N: usize> Asking<N> {
             (self.next, self.since) = (asked_at + EVERY_S, asked_at + EVERY_S);
             return;
         }
-        if got == Got::Refused {
-            self.refused[self.server] = asked_at + REFUSED_S;
-        }
-        self.server = (self.server + 1) % N;
         self.failed += 1;
+        self.not_before[self.server] = asked_at + match () {
+            _ if got == Got::Refused => REFUSED_S,
+            _ if set => AGAIN_S,
+            _ if self.failed < QUICK_TRIES => SAME_QUICK_S,
+            _ => SAME_S,
+        };
+        self.server = (self.server + 1) % N;
         self.next = asked_at + match () {
-            _ if set && (self.failed as usize).is_multiple_of(N) => AGAIN_S,
             _ if set || self.failed < QUICK_TRIES => WAIT_S,
             _ if asked_at.saturating_sub(self.since) < LONG_S => SLOW_S,
             _ => RARE_S,
@@ -227,6 +233,8 @@ mod tests {
             let asked = run(&mut a, 0, 23 * HOUR, set, |s, _| if s == 0 { Got::Refused } else { Got::Nothing });
             assert_eq!(asked.iter().filter(|a| a.1 == 0).count(), 1);
             assert!(asked.len() > 20);
+            // NICT: 20 an hour. Nor twice in a row while the clock is set
+            assert!(most(&asked, 1, 0) <= if set { 1 } else { 18 }, "{asked:?}");
             // Both
             let asked = run(&mut Asking::<2>::new(0, clock, 0), 0, 47 * HOUR, set, |_, _| Got::Refused);
             assert_eq!(asked.len(), 4, "each once a day: {asked:?}");

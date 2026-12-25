@@ -6,6 +6,8 @@ pub const PORT: u16 = 123;
 
 /// From 1900 (NTP) to 1970
 const TO_1970: i64 = 2_208_988_800;
+/// 2026-01-01. It cannot be earlier
+const EARLIEST: i64 = 1_767_225_600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
@@ -31,15 +33,14 @@ pub fn reply(r: &[u8], mark: u64) -> Reply {
     }
     let (unsure, stratum) = (r[0] >> 6 == 3, r[1]);
     if stratum == 0 {
-        return Reply::Refused;
+        // Others, such as INIT, say that it is not ready yet
+        return if matches!(&r[12..16], b"DENY" | b"RSTR" | b"RATE") { Reply::Refused } else { Reply::Useless };
     }
     let secs = u32::from_be_bytes([r[40], r[41], r[42], r[43]]);
-    if unsure || stratum > 15 || secs == 0 {
-        return Reply::Useless;
-    }
     // The count starts anew in 2036. The upper half is before that, from 1968
     let era = if secs >> 31 == 1 { 0 } else { 1 << 32 };
-    Reply::Time(i64::from(secs) + era - TO_1970)
+    let utc = i64::from(secs) + era - TO_1970;
+    if unsure || stratum > 15 || secs == 0 || utc < EARLIEST { Reply::Useless } else { Reply::Time(utc) }
 }
 
 #[cfg(test)]
@@ -76,6 +77,12 @@ mod tests {
         assert_eq!(reply(&question(MARK), MARK), Reply::Useless, "our own question");
         assert_eq!(reply(&answer(0xe4, 2, 4_000_000_000), MARK), Reply::Useless, "its clock is not set");
         assert_eq!(reply(&answer(0x24, 16, 4_000_000_000), MARK), Reply::Useless);
-        assert_eq!(reply(&answer(0xe4, 0, 0), MARK), Reply::Refused);
+        assert_eq!(reply(&answer(0x24, 2, (EARLIEST + TO_1970) as u32 - 1), MARK), Reply::Useless, "2025");
+        assert_eq!(reply(&answer(0x24, 2, 1 << 31), MARK), Reply::Useless, "1968");
+        for (code, want) in [(b"DENY", Reply::Refused), (b"RSTR", Reply::Refused), (b"RATE", Reply::Refused), (b"INIT", Reply::Useless)] {
+            let mut r = answer(0xe4, 0, 0);
+            r[12..16].copy_from_slice(code);
+            assert_eq!(reply(&r, MARK), want);
+        }
     }
 }

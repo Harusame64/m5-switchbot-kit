@@ -188,6 +188,9 @@ fn run(
             // An address is read with the device in the hand, so lifting means nothing then
             if let Some(what) = what.filter(|&w| text_on.is_none() || w == Move::Shaken && !fixed()) {
                 text_on = None;
+                if what == Move::Shaken {
+                    down_at = None; // the button was pressed by the hand that shook it
+                }
                 let count = if what == Move::Shaken { &SHAKES } else { &LIFTS };
                 count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 touched = ms;
