@@ -12,5 +12,5 @@ for(const wk of[dd>len-7&&5,dd<=28&&Math.ceil(dd/7)])if(wk)s.add([d.getUTCMonth(
 const was=up?on:ends,both=was?new Set([...was].filter(x=>s.has(x))):s;if(up)on=both;else ends=both}}
 return on?.size&&ends?.size?`${tz} ${std} ${sum} ${[...on][0]} ${[...ends][0]}`:plain};
 let zoned;const myZone=()=>{if(zoned==null)try{const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;zoned=/^[A-Z][\w+/-]*$/i.test(tz||'')?zoneOf(tz):''}catch{zoned=''}return zoned};
-// Minutes between the clock of the device and the one of this browser, when it told us. Set times mean something else then
-const zoneGap=()=>{if(!J?.time)return 0;const n=new Date(J.at);return Math.round((Date.parse(J.time.replace(' ','T')+'Z')-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate(),n.getHours(),n.getMinutes()))/6e4)},zoneOff=()=>Math.abs(zoneGap())>=10;
+// Minutes between the zone of the device and the one of this browser. Set times mean something else then
+const zoneGap=()=>{if(!J?.time||!J.clock?.utc)return 0;const u=J.clock.utc*1000;return Math.round((Date.parse(J.time.replace(' ','T')+'Z')-u)/6e4)+new Date(u).getTimezoneOffset()},zoneOff=()=>Math.abs(zoneGap())>=10;

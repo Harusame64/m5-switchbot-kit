@@ -103,8 +103,8 @@ fn zone() -> Zone {
     ZONE.get().copied().unwrap_or(Zone::JAPAN)
 }
 
-/// Seconds since 1970 (UTC). Small until NTP has set the clock
-fn utc() -> i64 {
+/// Seconds since 1970 (UTC). Small until the clock is set
+pub fn utc() -> i64 {
     // SAFETY: only returns a value
     unsafe { sys::time(core::ptr::null_mut()) }.into()
 }
@@ -133,7 +133,7 @@ pub fn forget_doubtful_clock() {
     }
 }
 
-/// Local time. None until NTP has set the clock
+/// Local time. None until the clock is set
 pub fn local_time() -> Option<crate::Clock> {
     local_time_skipped(0).map(|t| t.0)
 }

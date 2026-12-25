@@ -5,7 +5,7 @@ use std::convert::Infallible;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::modem::Modem;
@@ -20,11 +20,10 @@ use esp_idf_svc::wifi::{
 use esp_idf_svc::ping::{self, EspPing};
 use log::{info, warn};
 use sbl_core::address::{How, Lease};
-use sbl_core::asking::{Asking, Clock, Got};
 use sbl_core::dns;
-use sbl_core::sntp::{self, Reply};
 use sbl_core::text::{host_name_ok, next_host_name, parse_wifi};
 
+use crate::clock::Asker;
 use crate::control::{Store, NS};
 use crate::settings::{self, ADDRESS_KEY, DEFAULT_HOST, HOST_KEY};
 use crate::{heap_line, sys, ui, web, App};
@@ -66,80 +65,6 @@ pub const BORROW_ARDUINO: bool = matches!(option_env!("SBL_BORROW_ARDUINO"), Som
 
 pub fn setup<R>(f: impl FnOnce(&mut Setup) -> R) -> R {
     f(&mut SETUP.lock().unwrap_or_else(PoisonError::into_inner))
-}
-
-/// Asked in turn until one of them answers. Those who run them allow products to use them by default (see their FAQs).
-/// Do not add pool.ntp.org: that takes a name of its own for each product (https://www.ntppool.org/vendors.html)
-const TIME_SERVERS: [&str; 2] = ["time.google.com", "ntp.nict.jp"];
-
-/// How long to wait for an answer
-const TIME_ANSWER: Duration = Duration::from_secs(5);
-
-type TimeAsking = Asking<{ TIME_SERVERS.len() }>;
-/// For the page. None until Wi-Fi is up
-static TIME: Mutex<Option<TimeAsking>> = Mutex::new(None);
-
-/// How asking for the time goes. None until Wi-Fi is up
-pub fn time_asking() -> Option<TimeAsking> {
-    *TIME.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn new_asking() -> TimeAsking {
-    let clock = match sys::local_time() {
-        Some(_) => Clock::Kept,
-        None if sys::crashed() => Clock::Crashed,
-        None => Clock::Lost,
-    };
-    Asking::new(sys::uptime_s(), clock, sys::random())
-}
-
-/// Asks for the time if it is time to. The mutex is not held while waiting
-#[inline(never)]
-fn check_time(asking: &mut TimeAsking) {
-    if let Some(i) = asking.due(sys::uptime_s()) {
-        let server = TIME_SERVERS[i];
-        info!("asking {server} for the time");
-        let got = match ask_time(server) {
-            Ok(Reply::Time(utc)) => {
-                sys::set_clock(utc);
-                Got::Time
-            }
-            Ok(Reply::Refused) => {
-                warn!("{server} does not want to be asked");
-                Got::Refused
-            }
-            Ok(Reply::Useless) => Got::Nothing,
-            Err(e) => {
-                warn!("no time from {server}: {e}");
-                Got::Nothing
-            }
-        };
-        // Finding the name can take a while, too. The next question counts from here
-        asking.got(sys::uptime_s(), sys::local_time().is_some(), got);
-    }
-    *TIME.lock().unwrap_or_else(PoisonError::into_inner) = Some(*asking);
-}
-
-/// One packet there and one back. What is not an answer to it does not end the wait
-fn ask_time(server: &str) -> std::io::Result<Reply> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-    socket.connect((server, sntp::PORT))?;
-    let mark = u64::from(sys::random()) << 32 | u64::from(sys::random());
-    socket.send(&sntp::question(mark))?;
-    let (sent, mut buf) = (Instant::now(), [0; 128]);
-    loop {
-        let left = TIME_ANSWER.saturating_sub(sent.elapsed());
-        if left < Duration::from_millis(10) {
-            return Ok(Reply::Useless);
-        }
-        socket.set_read_timeout(Some(left))?;
-        let n = socket.recv(&mut buf)?;
-        match sntp::reply(&buf[..n], mark) {
-            Reply::Useless => {}
-            Reply::Refused => return Ok(Reply::Refused),
-            Reply::Time(utc) => return Ok(Reply::Time(utc + sent.elapsed().as_micros() as i64 / 2)),
-        }
-    }
 }
 
 static IN_SETUP: AtomicBool = AtomicBool::new(false);
@@ -218,7 +143,7 @@ fn station(
     // Claim the name after Wi-Fi is up (first asking whether it is taken)
     let mut mdns = EspMdns::take().map_err(|e| warn!("the name will not work, but the address will: {e}")).ok();
     let mut named_at: Option<u32> = None;
-    let mut time = new_asking();
+    let mut asker = Asker::new();
     heap_line("everything started");
 
     // Never exit from here on. Reconnect when disconnected
@@ -242,7 +167,7 @@ fn station(
             }
         }
         if wifi.is_connected().unwrap_or(false) {
-            check_time(&mut time);
+            asker.check();
         }
         let renamed = RENAMED.lock().unwrap_or_else(PoisonError::into_inner).take();
         // Right after claiming, we may be notified with the same name (nothing changed)

@@ -15,6 +15,7 @@ use log::{info, warn};
 use sbl_core::adv::Kind;
 use sbl_core::change::{self, Step};
 use sbl_core::text::{host_name_ok, host_name_settable, json_str, parse_setting_line, parse_window, HOST_NAME_MAX};
+use sbl_core::time_source::Source;
 
 use crate::control::Store;
 use crate::web::{change_sized, Reply};
@@ -77,6 +78,8 @@ pub const ADDRESS_KEY: &str = "ip";
 pub const ZONE_KEY: &str = "zone";
 /// The time zone before anybody chooses one
 pub const DEFAULT_ZONE: &str = "Asia/Tokyo 540";
+/// Key of where the time comes from, as in `sbl_core::time_source`
+pub const TIME_KEY: &str = "ntp";
 /// Key of the hours during which the LEDs are off
 pub const NIGHT_KEY: &str = "night";
 /// Key of the minutes without a touch after which the display goes off (only on devices which have one)
@@ -116,6 +119,17 @@ static BASE: &[Setting] = &[Setting {
     max: 80,
     default: Some(DEFAULT_ZONE),
     check: |v| sbl_core::zone::Zone::parse(v).map(|_| ()).ok_or("地域の値が正しくありません"),
+    legacy: None,
+    pick: None,
+}, Setting {
+    key: TIME_KEY,
+    label: "時刻の合わせ方",
+    hint: "空なら、標準の時刻サーバーに問い合わせる。NTP サーバーの名前か IP アドレスを入れると、そこだけに問い合わせる。off なら、どこにも問い合わせない",
+    secret: false,
+    guards: None,
+    max: sbl_core::time_source::NAME_MAX,
+    default: None,
+    check: |v| Source::parse(v).map(|_| ()).ok_or("時刻サーバーは、名前か IP アドレスだけを入力してください（例: 192.168.1.1）"),
     legacy: None,
     pick: None,
 }, Setting {

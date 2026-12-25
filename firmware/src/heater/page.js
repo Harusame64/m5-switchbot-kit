@@ -35,6 +35,7 @@ const unit=()=>{const n=val('night'),[a,b]=!n||n=='off'?[]:n.split('-'),h=H();
 return`<div class="fm u"><div><div><b>${L.lng}</b>${seg('lang',[['ja','日本語'],['en','English']],lang)}</div><div><b>${L.look}</b>${seg('look',['','light','dark'].map((k,i)=>[k,L.looks[i]]),theme)}</div>
 <div class="box" style="margin:0;padding:16px;display:grid;gap:16px"><h3>${L.link}</h3>${['url','token','meter','plug','ddns','ddns_token'].map(field).join('')}<h3>${L.me}</h3>${field('host')}
 ${ipform()}
+${clockform()}
 <label class="sw">${L.night}<input type="checkbox" id="cn"${a?' checked':''}></label>${a?`<div class="f"><label>${L.from}<input type="time" id="na" value="${a}"></label><label>${L.to}<input type="time" id="nb" value="${b}"></label></div>`:''}<p class="sub" style="margin-top:-8px">${L.nightn}</p>
 ${val('screen')?`<label>${L.scr}<select id="cr" data-k="screen">${[...new Set(['1','5','10','30','off',val('screen')])].map(x=>`<option value="${x}"${x==val('screen')?' selected':''}>${x=='off'?L.scro:L.mins(+x)}</option>`).join('')}</select></label><p class="sub" style="margin-top:-8px">${L.scrn}</p>`:''}
 <div><button class="main" id="cs" style="width:100%"${items&&!booting&&!saving?'':' disabled'}>${booting?L.booting:saving?L.saving:L.boot}</button><p class="sub">${L.bootn}</p></div></div></div>
@@ -62,7 +63,7 @@ let due;const loop=async()=>{clearTimeout(due);if(!document.hidden&&!booting)try
 document.addEventListener('visibilitychange',()=>document.hidden||loop());
 document.addEventListener('input',async e=>{const t=e.target;if(t.dataset.k)U[t.dataset.k]=t.value.trim();if(t.id=='ck')tickip(t);if(t.id=='na'||t.id=='nb')U.night=$('na').value+'-'+$('nb').value;if(t.id=='cn'){U.night=t.checked?'22:00-07:00':'off';draw(1)}
 if(t.id=='hm'){t.disabled=true;await send('/api/home',`value=${+t.checked}`);delete drawn.cards;loop()}});
-const reboot=()=>{if(!saving&&settleip())save(changed().map(i=>`${i.key}=${val(i.key)}`).join('\n'))};
+const reboot=()=>{if(!saving&&settleip()&&settleclock())save(changed().map(i=>`${i.key}=${val(i.key)}`).join('\n'))};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
 if(d.lang){keep('lang',lang=d.lang);draw(1)}else if(d.look!=null){keep('look',theme=d.look);look();draw(1)}else if(d.sub){subtab=d.sub;draw(1);load()}else if(d.led)send('/api/art','art='+d.led).then(load);else if(b.id=='cs')reboot()});
 addEventListener('hashchange',()=>{draw(1);scrollTo(0,0);load()});draw();loop();

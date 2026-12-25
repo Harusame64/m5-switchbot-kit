@@ -65,20 +65,39 @@ impl State {
     }
 }
 
+/// How it went since the start. All times are seconds since boot
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SoFar {
+    /// How many questions there were (packets, unless the name was not found), and when the last answer came
+    pub asked: u32,
+    pub answered_at: Option<u32>,
+    /// How many in a row were not answered, up to now
+    pub failed: u32,
+}
+
+impl SoFar {
+    /// `set`: the clock is set now
+    pub fn state(&self, set: bool) -> State {
+        match self.answered_at {
+            _ if !set => State::Unknown,
+            _ if self.failed > 0 => State::Unconfirmed,
+            None => State::Kept,
+            Some(_) => State::Confirmed,
+        }
+    }
+}
+
 /// All times are seconds since boot
 #[derive(Debug, Clone, Copy)]
 pub struct Asking<const N: usize> {
     /// Which one is next
     server: usize,
     next: u32,
-    /// How many in a row did not answer, and since when we have been trying
-    failed: u32,
+    /// Since when we have been trying
     since: u32,
     /// Leave each alone until then
     not_before: [u32; N],
-    /// How many questions there were (packets, unless the name was not found), and when the last answer came
-    pub asked: u32,
-    pub answered_at: Option<u32>,
+    pub so_far: SoFar,
 }
 
 impl<const N: usize> Asking<N> {
@@ -89,7 +108,7 @@ impl<const N: usize> Asking<N> {
             Clock::Crashed => 60 + random % 120,
             Clock::Kept => 300 + random % 3300,
         };
-        Self { server: 0, next, failed: 0, since: next, not_before: [0; N], asked: 0, answered_at: None }
+        Self { server: 0, next, since: next, not_before: [0; N], so_far: SoFar::default() }
     }
 
     /// Every few seconds while connected. The place in the list of the server to ask now. Then tell [`Self::got`]
@@ -103,7 +122,7 @@ impl<const N: usize> Asking<N> {
             return None;
         };
         self.server = server;
-        self.asked += 1;
+        self.so_far.asked += 1;
         Some(server)
     }
 
@@ -111,32 +130,23 @@ impl<const N: usize> Asking<N> {
     pub fn got(&mut self, asked_at: u32, set: bool, got: Got) {
         if got == Got::Time && set {
             // Stays with the one that answers
-            (self.failed, self.answered_at) = (0, Some(asked_at));
+            (self.so_far.failed, self.so_far.answered_at) = (0, Some(asked_at));
             (self.next, self.since) = (asked_at + EVERY_S, asked_at + EVERY_S);
             return;
         }
-        self.failed += 1;
+        self.so_far.failed += 1;
         self.not_before[self.server] = asked_at + match () {
             _ if got == Got::Refused => REFUSED_S,
             _ if set => AGAIN_S,
-            _ if self.failed < QUICK_TRIES => SAME_QUICK_S,
+            _ if self.so_far.failed < QUICK_TRIES => SAME_QUICK_S,
             _ => SAME_S,
         };
         self.server = (self.server + 1) % N;
         self.next = asked_at + match () {
-            _ if set || self.failed < QUICK_TRIES => WAIT_S,
+            _ if set || self.so_far.failed < QUICK_TRIES => WAIT_S,
             _ if asked_at.saturating_sub(self.since) < LONG_S => SLOW_S,
             _ => RARE_S,
         };
-    }
-
-    pub fn state(&self, set: bool) -> State {
-        match self.answered_at {
-            _ if !set => State::Unknown,
-            _ if self.failed > 0 => State::Unconfirmed,
-            None => State::Kept,
-            Some(_) => State::Confirmed,
-        }
     }
 }
 
@@ -148,7 +158,7 @@ mod tests {
 
     /// Runs for so long, looking every 5 seconds. Returns when which server was asked
     fn run<const N: usize>(a: &mut Asking<N>, from: u32, to: u32, mut set: bool, answer: impl Fn(usize, u32) -> Got) -> Vec<(u32, usize)> {
-        let (mut asked, before) = (Vec::new(), a.asked);
+        let (mut asked, before) = (Vec::new(), a.so_far.asked);
         for now in (from..to).step_by(5) {
             if let Some(s) = a.due(now) {
                 asked.push((now, s));
@@ -157,23 +167,23 @@ mod tests {
                 a.got(now, set, got);
             }
         }
-        assert_eq!((a.asked - before) as usize, asked.len());
+        assert_eq!((a.so_far.asked - before) as usize, asked.len());
         asked
     }
 
     #[test]
     fn at_once_after_the_power_came_back() {
         let mut a = Asking::<2>::new(10, Clock::Lost, 1234);
-        assert_eq!(a.state(false), State::Unknown);
+        assert_eq!(a.so_far.state(false), State::Unknown);
         assert_eq!(run(&mut a, 10, 30 * HOUR, false, |_, _| Got::Time), [(10, 0), (10 + EVERY_S, 0), (10 + 2 * EVERY_S, 0)]);
-        assert_eq!(a.state(true), State::Confirmed);
+        assert_eq!(a.so_far.state(true), State::Confirmed);
     }
 
     #[test]
     fn some_time_after_a_restart() {
         let first = |clock, random| {
             let mut a = Asking::<2>::new(10, clock, random);
-            assert_eq!(a.state(clock == Clock::Kept), if clock == Clock::Kept { State::Kept } else { State::Unknown });
+            assert_eq!(a.so_far.state(clock == Clock::Kept), if clock == Clock::Kept { State::Kept } else { State::Unknown });
             let asked = run(&mut a, 10, 2 * HOUR, clock == Clock::Kept, |_, _| Got::Time);
             assert_eq!(asked.len(), 1);
             asked[0].0
@@ -202,7 +212,7 @@ mod tests {
         let asked = run(&mut a, 0, 13 * HOUR, false, |s, now| if s == 1 || now < HOUR { Got::Time } else { Got::Nothing });
         assert_eq!(asked, [(0, 0), (EVERY_S, 0), (EVERY_S + WAIT_S, 1)]);
         run(&mut a, 13 * HOUR, 26 * HOUR, true, |_, _| Got::Nothing);
-        assert_eq!(a.state(true), State::Unconfirmed);
+        assert_eq!(a.so_far.state(true), State::Unconfirmed);
     }
 
     /// The most questions to one server within any hour
@@ -242,6 +252,18 @@ mod tests {
     }
 
     #[test]
+    fn with_a_single_server() {
+        let mut a = Asking::<1>::new(0, Clock::Lost, 0);
+        let asked = run(&mut a, 0, 48 * HOUR, false, |_, _| Got::Nothing);
+        assert_eq!(asked[..4], [(0, 0), (40, 0), (80, 0), (120, 0)]);
+        assert!(most(&asked, 0, 0) <= 18 && most(&asked, 0, 2 * HOUR) <= 4);
+        assert_eq!((a.so_far.state(false), a.so_far.failed as usize), (State::Unknown, asked.len()));
+        let mut a = Asking::<1>::new(0, Clock::Lost, 0);
+        let asked = run(&mut a, 0, 15 * HOUR, false, |_, now| if now < HOUR { Got::Time } else { Got::Nothing });
+        assert_eq!(asked.iter().map(|a| a.0).collect::<Vec<_>>(), [0, 12 * HOUR, 13 * HOUR, 14 * HOUR]);
+    }
+
+    #[test]
     fn restarting_again_and_again() {
         // Every 50 seconds. Nobody is asked, unless the clock is lost each time
         for (clock, most) in [(Clock::Kept, 0), (Clock::Crashed, 0), (Clock::Lost, 3)] {
@@ -257,6 +279,6 @@ mod tests {
         let mut a = Asking::<2>::new(0, Clock::Lost, 0);
         assert_eq!(a.due(0), Some(0));
         a.got(0, false, Got::Time);
-        assert_eq!((a.state(false), a.answered_at, a.due(19), a.due(20)), (State::Unknown, None, None, Some(1)));
+        assert_eq!((a.so_far.state(false), a.so_far.answered_at, a.due(19), a.due(20)), (State::Unknown, None, None, Some(1)));
     }
 }

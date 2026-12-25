@@ -24,7 +24,7 @@ const MAX_BODY: usize = 128;
 const PAGE_TYPE: (&str, &str) = ("Content-Type", "text/html; charset=utf-8");
 
 /// Number of handlers of the base (/, status, name, on, off, giveup, press, choose, botkey, log). Settings handlers are extra
-const BASE_HANDLERS: usize = 10;
+const BASE_HANDLERS: usize = 11;
 
 fn server(page: &'static [u8], sockets: usize, handlers: usize, wildcard: bool) -> anyhow::Result<EspHttpServer<'static>> {
     let mut server = EspHttpServer::new(&Configuration {
@@ -130,6 +130,7 @@ pub fn serve(store: Store, app: &'static App) -> anyhow::Result<EspHttpServer<'s
     server.fn_handler("/api/botkey", Method::Post, move |req| change(req, |b| choose::set_key(&keys, b)))?;
     server.fn_handler("/api/log", Method::Get, log)?;
     server.fn_handler("/api/press", Method::Post, |req| change(req, press))?;
+    server.fn_handler("/api/clock", Method::Post, |req| change(req, crate::clock::set))?;
     crate::settings::routes(&mut server)?;
     (app.routes)(&mut server, &store)?;
     Ok(server)
@@ -313,14 +314,7 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
     if let Some(t) = sys::local_time() {
         write!(line, r#","time":"{t}""#)?;
     }
-    if let Some(a) = crate::net::time_asking() {
-        let state = a.state(sys::local_time().is_some()).name();
-        write!(line, r#","clock":{{"state":"{state}","asked":{}"#, a.asked)?;
-        if let Some(at) = a.answered_at {
-            write!(line, r#","age":{}"#, now.saturating_sub(at))?;
-        }
-        line.push('}');
-    }
+    crate::clock::status(&mut line)?;
     // Copy first, then write, so as not to hold the state while sending
     let mut list = [None; MAX_DEVICES];
     if let Some((refused, ok, failed, holds, unreadable, press)) = control::with(|c| {

@@ -25,6 +25,7 @@ pub mod shake;
 pub mod sntp;
 pub mod table;
 pub mod text;
+pub mod time_source;
 pub mod zone;
 
 pub type Mac = [u8; 6];

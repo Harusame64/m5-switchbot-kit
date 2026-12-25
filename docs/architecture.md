@@ -92,8 +92,12 @@ hour begins twice: a Bot with such a span is pressed twice.
 ## The clock
 
 The device asks a time server on the internet (SNTP, a simple form of NTP). `core/src/asking.rs` decides which server to ask and
-when, `core/src/sntp.rs` makes the question and checks the answer, and `net.rs` sends one packet for each question. We do not use
+when, `core/src/sntp.rs` makes the question and checks the answer, and `clock.rs` sends one packet for each question. We do not use
 ESP-IDF's SNTP client, because it retries on its own and does not tell us when a server refuses.
+
+Whom it asks is a setting (`ntp`, see `core/src/time_source.rs`): the servers in `TIME_SERVERS`, only the server that people named,
+or nobody. If their server does not answer, no other is asked. While no server answers, or nobody is asked, the web page can set
+the clock (`/api/clock`). A server that answers later wins.
 
 | When | What happens |
 |---|---|
@@ -107,11 +111,12 @@ While the clock is not set, conditions with a day or a time answer "cannot tell"
 is less than 10 seconds off, it runs a little faster or slower until it is right, so it does not jump back over the start of an
 automation.
 
-`clock` in `/api/status` shows the `state`: `unknown`, `kept` (from before the restart), `confirmed`, or `unconfirmed` (the clock is
-running, but the last attempt failed). `asked` is how many times it has asked since boot, and `age` (present once an answer has
-arrived) is the seconds since the last answer.
+`clock` in `/api/status` shows `from` (`auto`, `own` or `off`), and the `state`: `unknown`, `kept` (from before the restart), `confirmed`, or `unconfirmed` (the clock is
+running, but the last attempt failed). `asked` is how many times it has asked since boot, `failed` how many of the
+last questions in a row had no answer, and `age` (present once an answer has arrived) is the seconds since the last answer.
+`utc` is the clock itself, in seconds since 1970. `byHand` says that it was set on the page, `settable` that it can be.
 
-Before you put another server into `TIME_SERVERS` (in `firmware/src/net.rs`), read its rules. `pool.ntp.org` does not allow
+Before you put another server into `TIME_SERVERS` (in `firmware/src/clock.rs`), read its rules. `pool.ntp.org` does not allow
 products to use it as their default, and `ntp.nict.jp` allows at most 20 requests an hour on average. Name the server in
 `web/*/privacy.html`, too.
 
@@ -171,6 +176,8 @@ If you change the engine, please keep these principles:
   OFF. It stays OFF until the room has been cool once. After that the row works as before.
 - **Conditions answer yes, no or "cannot tell".** If a sensor is not heard, the answer is "cannot tell", and
   nothing is turned ON.
+- **What stays ON needs an end that can come.** If a set time should end it, it is not turned ON without a clock. If that time
+  passed while the power was out, or there is no clock for an hour, it is turned OFF.
 - **Store first, then send.** What must survive a restart is stored before the command is sent. But write only when
   something changed, because flash memory wears out.
 
@@ -194,6 +201,7 @@ The web page reads `/api/status` every few seconds and shows what it finds there
 | `/api/press` | POST | `bot=<mac>` | |
 | `/api/name` | POST | `mac=<mac>&name=<text>` | An empty name removes it |
 | `/api/choose` | POST | `mac=<mac>&use=on`, `off` or `first` | Only in apps that let people choose |
+| `/api/clock` | POST | `utc=<seconds since 1970>` | Refused while a server tells the time. Not stored |
 | `/api/settings` | GET, POST | one `key=value` per line | Saving restarts the device |
 | `/api/art` | POST | `look=`, `season=`, `pet=`, `art=`, `pace=`, `number=` or `pics=` | What the LEDs and the display show |
 | `/api/picture?on=1&i=0` | POST | 32,768 bytes, see [pictures.md](pictures.md) | ATOMS3R only |

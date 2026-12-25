@@ -6,9 +6,13 @@ pub const PORT: u16 = 123;
 
 /// From 1900 (NTP) to 1970
 const TO_1970: i64 = 2_208_988_800;
-/// 2026-01-01 and 2100-01-01. It cannot be outside
 const EARLIEST: i64 = 1_767_225_600;
 const LATEST: i64 = 4_102_444_800;
+
+/// Whether this (seconds since 1970) can be the time: from 2026-01-01 to before 2100-01-01
+pub fn possible(utc: i64) -> bool {
+    (EARLIEST..LATEST).contains(&utc)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
@@ -41,7 +45,7 @@ pub fn reply(r: &[u8], mark: u64) -> Reply {
     // The count starts anew in 2036. The upper half is before that, from 1968
     let era = if secs >> 31 == 1 { 0 } else { 1 << 32 };
     let utc = i64::from(secs) + era - TO_1970;
-    if unsure || stratum > 15 || secs == 0 || !(EARLIEST..LATEST).contains(&utc) {
+    if unsure || stratum > 15 || secs == 0 || !possible(utc) {
         return Reply::Useless;
     }
     let part = u32::from_be_bytes([r[44], r[45], r[46], r[47]]);

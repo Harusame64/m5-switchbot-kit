@@ -14,6 +14,7 @@
 pub mod art;
 mod board;
 mod choose;
+mod clock;
 pub mod cloud;
 mod control;
 mod lcd;

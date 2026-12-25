@@ -35,6 +35,7 @@ return`<div class="fm u"><div><div><b>${L.lng}</b>${seg('lang',[['ja','日本語
 <div><h2 style="margin-top:12px">${L.how}</h2><ol>${L.hows.map(x=>`<li>${x}</li>`).join('')}</ol></div></div><div><div class="box" style="margin:0;padding:16px;display:grid;gap:16px"><label>${L.host}<span class="pre">http://<input id="ch" value="${esc(U.host??item('host'))}" maxlength="27" autocapitalize="none" autocomplete="off" spellcheck="false">.local</span></label><p class="sub" style="margin-top:-12px">${L.hostn}</p>
 ${ipform()}
 ${item('zone')?`<label>${L.zone}<select id="cz" data-k="zone">${zones().map(([z,n])=>`<option value="${esc(z)}"${z==(U.zone??item('zone'))?' selected':''}>${esc(n)}</option>`).join('')}</select></label><p class="${zoneOff()?'warn':'sub'}" style="margin-top:-8px">${zoneOff()?L.zoff(clock()):L.zn}</p>`:''}
+${clockform()}
 <label class="sw">${L.night}<input type="checkbox" id="cn"${a?' checked':''}></label>${a?`<div class="f"><label>${L.from}<input type="time" id="na" value="${a}"></label><label>${L.to}<input type="time" id="nb" value="${b}"></label></div>`:''}<p class="sub" style="margin-top:-8px">${L.nightn}</p>
 ${item('screen')?`<label>${L.scr}<select id="cr" data-k="screen">${[...new Set(['1','5','10','30','off',(U.screen??item('screen'))])].map(x=>`<option value="${x}"${x==(U.screen??item('screen'))?' selected':''}>${x=='off'?L.scro:x+L.min}</option>`).join('')}</select></label><p class="sub" style="margin-top:-8px">${L.scrn}</p>`:''}
 <div><button class="main" id="cs" style="width:100%"${items&&!booting&&!saving?'':' disabled'}>${booting?L.booting:saving?L.saving:L.boot}</button><p class="sub">${L.bootn}</p></div></div>
@@ -44,7 +45,7 @@ const tabof=()=>{const h=location.hash.slice(1);return NI[h]?h:'home'};
 const draw=force=>{L=lang=='ja'?JA:EN;document.documentElement.lang=lang;const k=tabof();
 put('nav',Object.keys(NI).map(n=>`<a href="#${n}"${n==k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NI[n]}</svg>${L.tabs[n]}</a>`).join(''),1);
 for(const e of document.querySelectorAll('[data-tab]'))e.hidden=e.dataset.tab!=k;
-const lost=J?J.holds.filter(m=>{const d=dev(m);return!d||d.age>60&&d.doing=='stopping'}):[],a=bad>1?L.offline:J?.heldUnreadable?L.unread:J?.rowsUnreadable?L.unreadr:lost.length?esc(L.holdlost(lost.map(N).join('・')))+lost.map(m=>`${conf=='!'+m?`<p>${L.goneq}</p>`:''}<button id="z${m}" data-gone="${m}">${conf=='!'+m?L.gone2:esc(L.gone(lost[1]?N(m):''))}</button>`).join(''):'';put('alert',a,1);$('alert').hidden=!a;if(!J)return;
+const lost=J?J.holds.filter(m=>{const d=dev(m);return!d||d.age>60&&d.doing=='stopping'}):[],a=bad>1?L.offline:J?.heldUnreadable?L.unread:J?.rowsUnreadable?L.unreadr:lost.length?esc(L.holdlost(lost.map(N).join('・')))+lost.map(m=>`${conf=='!'+m?`<p>${L.goneq}</p>`:''}<button id="z${m}" data-gone="${m}">${conf=='!'+m?L.gone2:esc(L.gone(lost[1]?N(m):''))}</button>`).join(''):notime()&&J.rows?.some(timed)?L.notime:'';put('alert',a,1);$('alert').hidden=!a;if(!J)return;
 $('host').textContent=J.host?J.host+'.local':'…';$('clock').textContent=clock();document.title=J.host;
 const lp=plugs().map(c=>dev(c.mac)).filter(Boolean),t=J.devices.filter(d=>d.temp!=null).sort((a,b)=>!!used(b.mac)-!!used(a.mac)||b.rssi-a.rssi),v=d=>({temp:d.temp,hum:d.hum});
 S.plugs=lp.map(d=>({use:1,st:d.on?'on':'idle',left:d.left||1,tot:tots[d.mac]||1,keep:d.left==null,by:'man',w:d.watts}));if(t[0])S.m={liv:v(t[0]),bath:v(t[1]||t[0])};S.clk=J.time?J.time.slice(11,13)*3600+J.time.slice(14)*60:43200;S.age=Math.min(1e9,...J.devices.filter(d=>d.movedS!=null).map(d=>d.movedS));
@@ -64,7 +65,7 @@ const rename=async m=>{if(await send('/api/name',`mac=${m}&name=${$('rn').value.
 document.addEventListener('keydown',e=>{if(e.target.id!='rn')return;if(e.key=='Enter'&&!e.isComposing)rename(ren);if(e.key=='Escape'){ren='';draw(1)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.closest('dialog'))return;if(t.dataset.secs){secs[t.dataset.secs]=+t.value;draw(1)}if(t.id=='ch')U.host=t.value;if(t.dataset.k)U[t.dataset.k]=t.value.trim();if(t.id=='na'||t.id=='nb')U.night=$('na').value+'-'+$('nb').value;if(t.id=='cn'){U.night=t.checked?'22:00-07:00':'off';draw(1)}if(t.id=='ck')tickip(t)
 if(t.dataset.use)act('/api/rule',form(t.dataset.use,{...rowOf(t.dataset.use),en:t.checked}))});
-const reboot=()=>{if(saving||!settleip())return;save(['host','ip','zone','night','screen','srv','srv_token'].filter(k=>U[k]!=null&&(k=='srv_token'?U[k]:U[k]!=item(k))).map(k=>`${k}=${U[k]}`).join('\n'))};
+const reboot=()=>{if(saving||!settleip()||!settleclock())return;save(['host','ip','zone','ntp','night','screen','srv','srv_token'].filter(k=>U[k]!=null&&(k=='srv_token'?U[k]:U[k]!=item(k))).map(k=>`${k}=${U[k]}`).join('\n'))};
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const d=b.dataset;if((d.out||(d.add?'+'+d.add:'!'+d.gone))!==conf)conf='';
 if(d.on||d.off||d.press){b.disabled=true;delete drawn.cards}
 if(d.on)await act('/api/on',`plug=${d.on}&secs=${secs[d.on]??1800}`);else if(d.off)await act('/api/off','plug='+d.off);else if(d.press)await act('/api/press','bot='+d.press);

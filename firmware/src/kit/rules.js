@@ -3,6 +3,7 @@
 // {t:'moved'|'still'|'open'|'closed'|'dark'|'bright',d,v: minutes}],off: like conds,offAll,st,restLeft}. days: bit 0 is Sunday
 const isP=r=>r.mode=='press',KIND={moved:'move',still:'move',open:'door',closed:'door',dark:'light',bright:'light'},lit=c=>KIND[c.t]=='light';
 const mm=t=>t.slice(0,2)*60+ +t.slice(3),h5=m=>hm(m%1440*60),WK=[1,2,3,4,5,6,0],PRE={every:127,wd:62,we:65};
+const timed=r=>r.en&&(r.win||[...r.conds,...r.off].some(c=>c.t=='at'));
 const rowOf=m=>J.rows?.find(r=>r.plug==m),now=()=>J.time&&{m:mm(J.time.slice(11)),d:new Date(J.time.slice(0,10)+'T12:00Z').getUTCDay()};
 const dtx=d=>{for(const k in PRE)if(PRE[k]==d)return L[k];return WK.filter(x=>d>>x&1).map(x=>lang=='ja'?L.days[x]:L.wday(x)).join(L.dot)};
 const inWin=([a,b,d],{m,d:w})=>{a=mm(a);b=mm(b);const t=d>>w&1;return!!(a<b?t&&m>=a&&m<b:t&&m>=a||m<b&&d>>(w+6)%7&1)};
@@ -18,7 +19,8 @@ const up=(c,m)=>{const v=c.op=='>'?c.v-m:c.v+m;return c.t=='hum'?Math.max(0,Math
 const full=(r,on)=>{if(r.win){const n=now();if(!n)return null;if(!inWin(r.win,n))return false}if(!r.conds.length)return!!r.win;const a=r.conds.filter(c=>!on||!lit(c)).map(c=>tst(c,on)),y=!!r.any;return a.length? a.includes(y)?y:a.includes(null)?null:!y:null};
 const txt=c=>c.t=='at'?L.c.at(dtx(c.days),[...c.at].sort().join(L.dot)):KIND[c.t]?L.c[c.t](N(c.d),c.v):L.c[c.t](N(c.d),c.op,num(c,c.v));
 const cursee=(c,d)=>({move:L.motion(d.movedS),door:L.door[+d.open]+(c.v?L.dur(d.doorS):''),light:L.light[+d.bright]})[KIND[c.t]];
-const cur=c=>c.t=='at'?now()?L.next(nxw(c.at,c.days)):L.noclock:KIND[c.t]?see(c)==null?L.lost:cursee(c,dev(c.d)):val(c)==null?L.lost:`${L.now} ${num(c,val(c))}`;
+const noclk=()=>notime()?L.ck.none:L.noclock;
+const cur=c=>c.t=='at'?now()?L.next(nxw(c.at,c.days)):noclk():KIND[c.t]?see(c)==null?L.lost:cursee(c,dev(c.d)):val(c)==null?L.lost:`${L.now} ${num(c,val(c))}`;
 const span=([a,b,d])=>`${dtx(d)} ${a}〜${mm(b)<=mm(a)?L.nextd:''}${b}`;
 const offs=r=>r.off.map(txt).join(L.or),offnow=r=>r.off.some(c=>c.t!='at'&&tst(c));
 const say1=r=>[r.conds.length||r.win?onsay(r):'',r.off.length?L.sayoff(offs(r),r.offAll):''].filter(Boolean).join(L.stop);
@@ -28,8 +30,10 @@ const hint=r=>{const a=r.conds.filter(c=>tst(c)===false).map(c=>c.t=='at'?L.h.at
 const reason=(m,d)=>{if(!d)return L.lostp;if(d.doing=='stopping')return L.gooff;if(d.doing=='starting'||d.doing&&!d.on)return L.goon;const r=rowOf(m),mine=r&&/^(on|capped)$/.test(r.st);
 if(d.on)return r?.en&&r.off.length&&d.left==null&&(r.offAll||mine)?L.offby(offs(r)):mine&&(!r.conds.length||r.mode=='stay')&&r.win?L.until(r.win[1]):d.left==null?L.stays:r?.st=='capped'?L.capn(d.left):mine&&r.mode=='while'&&full(r,1)?L.keeps:L.left(d.left,clock(d.left));
 return idle(r)};
-const idle=r=>{if(!r)return L.norule;if(!r.en)return L.paused;if(r.st=='wait')return L.held;if(r.st=='waitoff')return L.heldoff;if(!r.conds.length&&!r.win)return L.offonly;if(offnow(r))return L.offwins;const y=full(r);
-if(r.win&&now()&&!inWin(r.win,now()))return L.outn(nxw([r.win[0]],r.win[2]));if(r.st=='rest')return L.rests(r.restLeft);if(r.st=='limited')return L.limited(r.max);if(y==null)return now()||!r.win&&!r.conds.some(c=>c.t=='at')?L[isP(r)?'nometerp':'nometer']:L.noclock;return r.st=='past'?y?L.past:L.near:y?L[isP(r)?'soonp':'soon']:hint(r)};
+const idle=r=>{if(!r)return L.norule;if(!r.en)return L.paused;if(r.st=='wait')return L.held;if(r.st=='waitoff')return L.heldoff;if(!r.conds.length&&!r.win)return L.offonly;if(offnow(r))return L.offwins;
+// Not turned on while nobody can tell when it would end
+if(!now()&&r.mode=='stay'&&!r.win&&r.off.some(c=>c.t=='at'))return noclk();const y=full(r);
+if(r.win&&now()&&!inWin(r.win,now()))return L.outn(nxw([r.win[0]],r.win[2]));if(r.st=='rest')return L.rests(r.restLeft);if(r.st=='limited')return L.limited(r.max);if(y==null)return now()||!r.win&&!r.conds.some(c=>c.t=='at')?L[isP(r)?'nometerp':'nometer']:noclk();return r.st=='past'?y?L.past:L.near:y?L[isP(r)?'soonp':'soon']:hint(r)};
 // Why a Bot cannot be pressed, or nothing
 const nobot=d=>!d||d.age>60?'lost':d.mode!='press'?'sw':d.locked&&!d.hasKey?'locked':'';
 const list=cs=>cs.map(c=>{const v=tst(c);return`<div class="c ${v?'y':v==null?'u':'n'}"><i></i><span>${esc(txt(c))}<small>${esc(cur(c))}</small></span></div>`}).join('');
@@ -37,7 +41,7 @@ const rcard=({mac:m,bot:B})=>{const r=rowOf(m),n=esc(N(m));if(!r)return`<article
 const x=[r.conds.length&&r.rest?L[B?'rulerp':'ruler'](r.rest):'',r.conds.length&&r.mode=='while'?L.capr(r.cap):''].filter(Boolean).join(L.dot);
 return`<article class="card"><label class="sw"><h3>${n}</h3><input type="checkbox" id="n${m}" data-use="${m}" aria-label="${n}: ${L.use}"${r.en?' checked':''}></label><p${r.en?'':' class="sub"'}>${esc(say1(r))}</p>${x?`<p class="sub">${x}</p>`:''}<div>${list(r.conds)}</div>${r.off.length?`<div><p class="sub">${L.whenoff}</p>${list(r.off)}</div>`:''}<p><b>${esc(B?L.b[nobot(dev(m))]||idle(r):reason(m,dev(m)))}</b></p>
 <div class="foot">${r.en&&/^wait/.test(r.st)?`<button class="main" id="g${m}" data-again="${m}">${L.again}</button>`:''}<button class="line" id="e${m}" data-edit="${m}" aria-label="${n}: ${L.edit}">${L.edit}</button></div></article>`};
-const rules=()=>(zoneOff()?`<p class="warn" style="grid-column:1/-1">${L.zoffr(clock())}</p>`:'')+(J.chosen.length?[...plugs(),...bots()].map(rcard).join(''):`<article class="card"><p>${L.empty}</p></article>`)+`<p class="sub">${L.more}</p>`;
+const rules=()=>(zoneOff()||wrong()?`<p class="warn" style="grid-column:1/-1">${L.zoffr(clock())}</p>`:'')+(J.chosen.length?[...plugs(),...bots()].map(rcard).join(''):`<article class="card"><p>${L.empty}</p></article>`)+`<p class="sub">${L.more}</p>`;
 const put1=c=>c.t=='at'?`at:${c.at}/${c.days}`:lit(c)?`${c.t}:${c.d}`:KIND[c.t]?`${c.t}:${c.d}:${c.v}`:`${c.t}:${c.d}:${c.op}:${c.v}:${c.m}`;
 const form=(m,r)=>{const n=r.conds.length,s=r.mode=='stay';return`plug=${m}&en=${+r.en}&any=${+r.any}&mode=${s&&!n?'for':r.mode}&on=${s?1:r.on}&rest=${n?r.rest:0}&cap=${r.cap}&max=${r.max}`+(r.win?`&win=${r.win[0]}-${r.win[1]}/${r.win[2]}`:'')+r.conds.map(c=>'&c='+put1(c)).join('')+r.off.map(c=>'&x='+put1(c)).join('')+(r.off.length&&r.offAll?'&xall=1':'')};
 // Up to where a condition goes on to apply
