@@ -5,6 +5,7 @@
 pub mod address;
 pub mod adv;
 pub mod art;
+pub mod asking;
 pub mod change;
 pub mod choice;
 pub mod ddns;

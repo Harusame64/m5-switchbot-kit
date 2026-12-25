@@ -7,7 +7,7 @@
 <p><b>None of this is encrypted.</b> Somebody who has the device can read it over USB. Before you give it away or throw it away, choose “Erase everything first” on the <a href="install.html">install page</a>. Your settings and pictures are then gone, and only the software in its first state is left.</p>
 <h2>2. What the device communicates</h2>
 <table>
-<tr><th scope="row">Time of day</th><td>It asks ntp.nict.jp, time.google.com and pool.ntp.org for the time. Those who run them see your IP address.</td></tr>
+<tr><th scope="row">Time of day</th><td>It asks time.google.com for the time, and ntp.nict.jp if that does not answer. Those who run them see your IP address.</td></tr>
 <tr><th scope="row">Bluetooth</th><td>It looks for SwitchBot devices nearby and receives their values. It connects to the plugs and Bots that you chose, to operate them. The values of your neighbours’ devices can appear on the page, too, but it operates only those that you chose.</td></tr>
 <tr><th scope="row">Settings page</th><td>It communicates only within your Wi-Fi (during the first setup: within the Wi-Fi of the device itself). There is no encryption (https), so somebody in the same Wi-Fi may be able to read along.</td></tr>
 <tr><th scope="row">A server of your own</th><td>Only if you enter an address in the settings, it sends this there once a minute: the values of the devices you use (with battery, power and signal strength), the names you gave them, their numbers (MAC addresses), what was turned on and off, the name and running time of the device itself, and the access token. At first the address is empty, and nothing is sent.</td></tr>

@@ -127,6 +127,11 @@ pub fn reset_reason() -> u32 {
     unsafe { sys::esp_reset_reason() }
 }
 
+/// Whether we restarted in an orderly way ourselves. Only then does ESP-IDF carry the clock over properly
+pub fn restarted_by_us() -> bool {
+    reset_reason() == sys::esp_reset_reason_t_ESP_RST_SW
+}
+
 /// Has the current task watched. Restarts if `feed` stops being called (the timeout is TASK_WDT in sdkconfig)
 pub fn watch_this_task() {
     // SAFETY: NULL means "current task". On failure it is merely not watched

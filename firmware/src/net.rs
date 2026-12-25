@@ -13,7 +13,7 @@ use esp_idf_svc::ipv4::{self, RouterConfiguration};
 use esp_idf_svc::mdns::EspMdns;
 use esp_idf_svc::netif::{EspNetif, NetifConfiguration};
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs};
-use esp_idf_svc::sntp::{EspSntp, SntpConf};
+use esp_idf_svc::sntp::{EspSntp, SntpConf, SyncStatus};
 use esp_idf_svc::sys::EspError;
 use esp_idf_svc::wifi::{
     AccessPointConfiguration, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
@@ -21,6 +21,7 @@ use esp_idf_svc::wifi::{
 use esp_idf_svc::ping::{self, EspPing};
 use log::{info, warn};
 use sbl_core::address::{How, Lease};
+use sbl_core::asking::{Asking, Do};
 use sbl_core::dns;
 use sbl_core::text::{host_name_ok, next_host_name, parse_wifi};
 
@@ -67,39 +68,40 @@ pub fn setup<R>(f: impl FnOnce(&mut Setup) -> R) -> R {
     f(&mut SETUP.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Asked in turn until one of them answers
-const TIME_SERVERS: [&str; 3] = ["ntp.nict.jp", "time.google.com", "pool.ntp.org"];
-/// How long to wait for an answer (including the delay of up to 5 seconds before it asks)
-const TIME_WAIT_S: u32 = 20;
-/// After this many (twice round), the internet is probably down: ask less often
-const TIME_QUICK_TRIES: usize = 6;
-const TIME_SLOW_WAIT_S: u32 = 150;
+/// Asked in turn until one of them answers. Those who run them allow products to use them by default (see their FAQs).
+/// Do not add pool.ntp.org: that takes a name of its own for each product (https://www.ntppool.org/vendors.html)
+const TIME_SERVERS: [&str; 2] = ["time.google.com", "ntp.nict.jp"];
 
-/// Keeps asking for the time once connected, one server after another until one has answered.
-/// The list in ESP-IDF is not used: while names cannot be resolved, it goes round without a pause
-#[derive(Default)]
+/// Asks for the time as [`Asking`] says. ESP-IDF would never change to another server once the clock is set, and would go on
+/// asking one that does not answer
 struct TimeAsker {
+    asking: Asking,
     sntp: Option<EspSntp<'static>>,
-    asked_at: u32,
-    tries: usize,
 }
 
 impl TimeAsker {
+    fn new() -> Self {
+        let keeps_time = sys::restarted_by_us() && sys::local_time().is_some();
+        Self { asking: Asking::new(TIME_SERVERS.len(), sys::uptime_s(), keeps_time, sys::random()), sntp: None }
+    }
+
     #[inline(never)]
     fn check(&mut self, now: u32) {
-        let wait = if self.tries < TIME_QUICK_TRIES { TIME_WAIT_S } else { TIME_SLOW_WAIT_S };
-        let waiting = now.saturating_sub(self.asked_at) < wait;
-        if self.sntp.is_some() && (waiting || sys::local_time().is_some()) || self.tries > 0 && waiting {
-            return;
-        }
-        let server = TIME_SERVERS[self.tries % TIME_SERVERS.len()];
+        let answered = self.sntp.as_ref().is_some_and(|s| s.get_sync_status() == SyncStatus::Completed);
+        let server = match self.asking.check(now, sys::local_time().is_some(), answered) {
+            Do::Nothing => return,
+            Do::Stop => {
+                info!("{}", if answered { "the clock is set" } else { "no answer about the time" });
+                self.sntp = None;
+                return;
+            }
+            Do::Ask(i) => TIME_SERVERS[i],
+        };
         self.sntp = None; // only one can exist
         self.sntp = EspSntp::new(&SntpConf { servers: [server], ..Default::default() })
             .map_err(|e| warn!("cannot set the clock: {e}"))
             .ok();
         info!("asking {server} for the time");
-        self.asked_at = now;
-        self.tries += 1;
     }
 }
 
@@ -179,7 +181,7 @@ fn station(
     // Claim the name after Wi-Fi is up (first asking whether it is taken)
     let mut mdns = EspMdns::take().map_err(|e| warn!("the name will not work, but the address will: {e}")).ok();
     let mut named_at: Option<u32> = None;
-    let mut time = TimeAsker::default();
+    let mut time = TimeAsker::new();
     heap_line("everything started");
 
     // Never exit from here on. Reconnect when disconnected
