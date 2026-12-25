@@ -74,9 +74,10 @@ pub struct Home {
 }
 
 /// A house: orange with a light inside in home mode, otherwise gray. It blinks while switching, and is red if home mode
-/// is not known or could not be switched
+/// is not known or could not be switched. The dots below, apart from it so that they do not look like a part of it: the
+/// first of two things to go through by shaking
 pub fn house(home: Home, age: u32) -> Picture {
-    const HOUSE: [u8; 5] = [0b00100, 0b01110, 0b11111, 0b11011, 0b11011];
+    const HOUSE: [u8; 5] = [0b00100, 0b11111, 0b01010, 0, 0];
     let dark = home.busy && age % 600 >= 300;
     let (wall, door) = match home.on {
         _ if home.failed && !home.busy => ([16, 0, 0], [0; 3]),
@@ -86,8 +87,10 @@ pub fn house(home: Home, age: u32) -> Picture {
     };
     core::array::from_fn(|y| {
         core::array::from_fn(|x| match (y, x) {
+            (4, 1) => [9, 9, 9],
+            (4, 3) => [2, 2, 2],
             _ if dark => [0; 3],
-            (3 | 4, 2) => door,
+            (2, 2) => door,
             _ if HOUSE[y] >> (4 - x) & 1 == 1 => wall,
             _ => [0; 3],
         })
@@ -154,7 +157,7 @@ mod tests {
         assert_eq!(home(Some(true), false, true), all[2]);
         let busy = Home { on: Some(true), busy: true, failed: false };
         assert_eq!(house(busy, 0), all[0]);
-        assert_eq!(house(busy, 300), Picture::default());
+        assert_eq!(house(busy, 300)[..4], Picture::default()[..4]);
         assert!(all.iter().flatten().flatten().flatten().all(|&v| v <= sbl_core::art::MAX));
     }
 }
