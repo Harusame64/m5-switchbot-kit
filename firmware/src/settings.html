@@ -28,6 +28,6 @@ if(/[\r\t]/.test(body)){$('msg').textContent='改行やタブは使えません'
 $('save').disabled=true;$('msg').textContent='保存しています…';
 try{const r=await fetch('/api/settings',{method:'POST',headers:{'X-SBL':'1'},body});
 if(r.ok){$('msg').textContent='保存しました。再起動しています（20 秒ほど）…';const h=f.elements.host,to=h&&h.value!==items.find(s=>s.key==='host').value&&location.hostname.endsWith('.local')?`http://${h.value||items.find(s=>s.key==='host').default||'switchbot'}.local/`:'/';
-const ip=f.elements.ip&&v({key:'ip'});setTimeout(()=>location.href=ip&&ip!==items.find(s=>s.key==='ip').value?`http://${ip}/`:to,20000)}
+const was=items.find(s=>s.key==='ip')?.value||'',ip=f.elements.ip?v({key:'ip'}):'',name=h&&(h.value||items.find(s=>s.key==='host').default)||'switchbot';setTimeout(()=>location.href=ip!==was&&ip?`http://${ip}/`:was&&!ip&&location.hostname===was?`http://${name}.local/`:to,20000)}
 else{$('msg').textContent=await r.text();$('save').disabled=false}}catch(e){$('msg').textContent='送れません';$('save').disabled=false}};
 load()</script>
