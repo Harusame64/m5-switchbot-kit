@@ -63,10 +63,12 @@ const rename=async m=>{if(await send('/api/name',`mac=${m}&name=${$('rn').value.
 document.addEventListener('keydown',e=>{if(e.target.id!='rn')return;if(e.key=='Enter'&&!e.isComposing)rename(ren);if(e.key=='Escape'){ren='';draw(1)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.closest('dialog'))return;if(t.dataset.secs){secs[t.dataset.secs]=+t.value;draw(1)}if(t.id=='ch')U.host=t.value;if(t.dataset.k)U[t.dataset.k]=t.value.trim();if(t.id=='na'||t.id=='nb')U.night=$('na').value+'-'+$('nb').value;if(t.id=='cn'){U.night=t.checked?'22:00-07:00':'off';draw(1)}if(t.id=='ck'){U.fix=t.checked;delete U.ip;draw(1)}
 if(t.dataset.use)act('/api/rule',form(t.dataset.use,{...rowOf(t.dataset.use),en:t.checked}))});
+// Until the device answers at its new address, for a minute at most: sometimes joining the Wi-Fi takes a second try
+const there=async to=>{for(const end=Date.now()+6e4;Date.now()<end;)try{return await fetch(`http://${to}/api/status`,{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout(3000)})}catch{await new Promise(r=>setTimeout(r,1000))}};
 let saving=0;
 const reboot=async()=>{if(saving)return;const w=wantip();if((U.fix??item('ip'))&&!w)return toast(L.ipneed);if(w!=item('ip')||!w&&U.ip!=null)U.ip=w;else delete U.ip;const b=['host','ip','night','screen','srv','srv_token'].filter(k=>U[k]!=null&&(k=='srv_token'?U[k]:U[k]!=item(k))).map(k=>`${k}=${U[k]}`).join('\n');if(!b)return toast(L.nochg);const h=U.host&&U.host!=item('host')?U.host:'',byip=/^[\d.]+$/.test(location.hostname),a=U.ip==null||U.ip==item('ip')?'':U.ip?U.ip==J.ip&&!byip?'':U.ip:byip&&(h||J.host)?(h||J.host)+'.local':'';saving=1;draw(1);const ok=await send('/api/settings',b);saving=0;if(!ok)return draw(1);booting=1;draw(1);
 // Straight to the new address: computers remember for some minutes which one belongs to a name
-setTimeout(()=>{if(a&&a!=location.hostname)location.host=a;else if(h&&location.hostname.endsWith('.local'))location.host=h+'.local';else{booting=0;items=null;U={};loop()}},20000)};
+setTimeout(async()=>{const to=a&&a!=location.hostname?a:h&&location.hostname.endsWith('.local')?h+'.local':'';if(to){await there(to);location.host=to}else{booting=0;items=null;U={};loop()}},20000)};
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const d=b.dataset;if((d.out||(d.add?'+'+d.add:'!'+d.gone))!==conf)conf='';
 if(d.on||d.off||d.press){b.disabled=true;delete drawn.cards}
 if(d.on)await act('/api/on',`plug=${d.on}&secs=${secs[d.on]??1800}`);else if(d.off)await act('/api/off','plug='+d.off);else if(d.press)await act('/api/press','bot='+d.press);
