@@ -22,6 +22,7 @@ pub mod restart;
 pub mod rule;
 pub mod screen;
 pub mod shake;
+pub mod sntp;
 pub mod table;
 pub mod text;
 pub mod zone;

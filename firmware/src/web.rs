@@ -313,6 +313,14 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
     if let Some(t) = sys::local_time() {
         write!(line, r#","time":"{t}""#)?;
     }
+    if let Some(a) = crate::net::time_asking() {
+        let state = a.state(sys::local_time().is_some()).name();
+        write!(line, r#","clock":{{"state":"{state}","asked":{}"#, a.asked)?;
+        if let Some(at) = a.answered_at {
+            write!(line, r#","age":{}"#, now.saturating_sub(at))?;
+        }
+        line.push('}');
+    }
     // Copy first, then write, so as not to hold the state while sending
     let mut list = [None; MAX_DEVICES];
     if let Some((refused, ok, failed, holds, unreadable, press)) = control::with(|c| {

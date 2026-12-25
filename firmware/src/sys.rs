@@ -109,6 +109,13 @@ fn utc() -> i64 {
     unsafe { sys::time(core::ptr::null_mut()) }.into()
 }
 
+/// `utc`: seconds since 1970
+pub fn set_clock(utc: i64) {
+    let now = sys::timeval { tv_sec: utc, tv_usec: 0 };
+    // SAFETY: only reads the struct, which outlives the call
+    unsafe { sys::settimeofday(&now, core::ptr::null()) };
+}
+
 /// Local time. None until NTP has set the clock
 pub fn local_time() -> Option<crate::Clock> {
     local_time_skipped(0).map(|t| t.0)
