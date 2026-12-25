@@ -117,15 +117,14 @@ pub fn host() -> String {
     HOST.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-/// The address in use, and how it came about. None while not connected
-pub fn address() -> Option<(Ipv4Addr, How)> {
-    HOME.lock().unwrap_or_else(PoisonError::into_inner).map(|(_, ip, how)| (ip, how))
+/// What the router gave us, the address in use, and how that came about. None while not connected
+pub fn address() -> Option<(Lease, Ipv4Addr, How)> {
+    *HOME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Before an address is stored: whether it could be used now. Err is for the page
 pub fn check_address(wanted: Ipv4Addr) -> web::Reply {
-    let home = *HOME.lock().unwrap_or_else(PoisonError::into_inner);
-    let (lease, ip, _) = home.ok_or("Wi-Fi につながっていません。少ししてから、もう一度保存してください")?;
+    let (lease, ip, _) = address().ok_or("Wi-Fi につながっていません。少ししてから、もう一度保存してください")?;
     if wanted == ip {
         return Ok(());
     }
