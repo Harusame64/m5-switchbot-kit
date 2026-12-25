@@ -1,17 +1,19 @@
 # Customizing
 
-You only want to build and flash the KIT? Go to [Build and flash](#build-and-flash). You need nothing else from this page.
+To use the KIT, you need nothing from this page: [write it from your browser](https://harusame64.github.io/m5-switchbot-kit/). To show
+[pictures of your own](pictures.md) on the ATOMS3R, you need no programming either.
 
-Before you change something, read [architecture.md](architecture.md). It explains the words used here.
+This page is for people who want to change the program. Before you change something, read [architecture.md](architecture.md). It explains the words used here.
 
 | I want to ... | Read |
 |---|---|
-| use the device as it is | [Build and flash](#build-and-flash), then open its web page |
-| change a default value, a limit or a text | [Small changes](#small-changes-to-the-kit) |
+| build the KIT myself, without changes | [Build and flash](#build-and-flash) |
+| change a default value, a text or a color | [Small changes](#small-changes-to-the-kit) |
 | add a new type of condition | [A new condition](#a-new-condition) |
 | read another SwitchBot device | [Another device](#another-switchbot-device) |
 | build something that the KIT cannot do | [An app of your own](#an-app-of-your-own) |
 | use it from another program or a server | [Using it from outside](#using-it-from-outside) |
+| run it on another board | [Another board](#another-board) |
 
 ## Build and flash
 
@@ -127,8 +129,8 @@ Flash it, use it for a while, and then look at two values in `http://switchbot.l
 | What the button, lifting and shaking do | `firmware/src/kit/target.rs` |
 | Time zone before anybody chooses one | `DEFAULT_ZONE` in `firmware/src/settings.rs`, and `zones` in `firmware/src/kit/page.js` |
 
-The *margin* (hysteresis) is a small buffer. It keeps a plug from switching ON and OFF again and again near a limit. With "below 20 °C" and a margin of 0.5 °C,
-the condition begins below 20.0 °C and ends at 20.5 °C.
+The *margin* (hysteresis) is a small buffer. It keeps a plug from switching ON and OFF again and again near a limit. With
+"below 20 °C" and a margin of 0.5 °C, the condition begins below 20.0 °C and ends at 20.5 °C.
 
 If you change a default value in Rust, change it in `rules.js`, too. Existing stored automations keep their
 margin. For the other two defaults (longest time ON without a break, and switches per hour), existing automations use the new
@@ -153,9 +155,9 @@ No color value may be above `MAX` (20 of 255). Otherwise the device gets hot whe
 
 ### A new picture for the display
 
-The scenes of the ATOMS3R (room, game, tank, train, rabbits, anime) are in `screen/src/look.rs`, `look/` and `anime.rs`. They are drawn anew for every frame, from the
-time, the temperature and the state of the plug. You can see them without a device. This writes a picture file for each scene to the
-folder `shots`:
+The scenes of the ATOMS3R (room, game, tank, train, rabbits, anime) are in `screen/src/look.rs`, `look/` and `anime.rs`.
+They are drawn anew for every frame, from the time, the temperature and the state of the plug. You can see them without a device.
+This writes a picture file for each scene to the folder `shots`:
 
 ```sh
 mkdir shots
@@ -184,7 +186,8 @@ Example: a condition "the plug uses more than 50 watts". Work through the files 
    - In `to_bytes` and `from_bytes`, store it under a new type number. Do not change the existing numbers. Each condition is
      stored in 11 bytes. Use only the first 10, because the last byte of the first condition holds something else (`STAY_REST`).
    - Power goes up and down all the time, so the plug could switch again and again. Use the margin for `Ask::Keep`, `Ask::Again`
-     and `Ask::OverMargin`, and set `rest_needed` in `Row::new`, so that there is always a pause (cooldown) after OFF. Temperature does the same.
+     and `Ask::OverMargin`, and set `rest_needed` in `Row::new`, so that there is always a pause (cooldown) after OFF.
+     Temperature does the same.
    - Add the new condition to the tests `form_and_bytes`, `bad_forms_are_refused` and `answers`.
 2. **`kit_core/src/engine.rs`**: usually no change. If your condition can end or
    repeat an ON in a new way, add a test with `World`, the simulated house.
@@ -212,10 +215,11 @@ automations, reports this on the web page, and does not run them.
 
 `core/src/adv.rs` decodes the BLE advertisements. The comment at the top of the file describes the bytes.
 
-1. Add the code of the model to `Model`, and to its functions `from_code`, `kind` and `label`. 
+1. Add the code of the model to `Model`, and to its functions `from_code`, `kind` and `label`.
    Add a new `Kind` if no existing one fits. The compiler then shows you the other places that need it.
 2. Decode its bytes into `Service`, and copy them to a new field of `Device` in `core/src/table.rs`. In `Table::observe`, also
-   add the field to `value = ...`. Otherwise its age (`value_s`) is wrong. Return `None` for values that are not possible. Add a test with bytes that you recorded from the real device.
+   add the field to `value = ...`. Otherwise its age (`value_s`) is wrong. Return `None` for
+   values that are not possible. Add a test with bytes that you recorded from the real device.
 3. Add the values to `/api/status`, in the function `device_json` in `firmware/src/web.rs`.
 
 This works only for devices that broadcast their values without encryption. Locks and other devices with encrypted commands are
@@ -224,8 +228,8 @@ not supported.
 ## An app of your own
 
 The KIT is one app on the base. You can write another one and use it instead. An app is a `static APP: App`, a struct that is
-filled with functions. [`firmware/examples/fan.rs`](../firmware/examples/fan.rs) is a complete example in one file: it turns a
-fan ON while a room is too warm. It has settings and a small web page.
+filled with functions. [`firmware/examples/fan.rs`](../firmware/examples/fan.rs) is a complete example of about 120 lines: it
+turns a fan ON while a room is too warm. It has settings and a small web page (`fan.html`).
 
 ```sh
 ./build.sh example fan                 # From Windows: wsl bash ./build.sh example fan
@@ -235,9 +239,8 @@ espflash flash --partition-table partitions.csv target/example-fan.elf
 
 For the ATOMS3R, build with `SBL_BOARD=s3r` as above. The file is then `target/example-fan-s3r.elf`.
 
-
-Open <http://switchbot.local/settings> (the fixed texts there are in Japanese), choose the thermometer and the plug, and set the temperature. The plug must be permitted
-in `SBL_PLUGS`.
+Open <http://switchbot.local/settings> (the fixed texts there are in Japanese), choose the thermometer and the plug, and set the
+temperature. The plug must be permitted in `SBL_PLUGS`.
 
 To start your own app, copy `fan.rs` and `fan.html` in `firmware/examples`. Change the file name in `include_bytes!("fan.html")`, and
 build it with its new name.
@@ -300,6 +303,6 @@ Perhaps you do not need to change the firmware at all.
 ## Another board
 
 The differences between the ATOM Matrix and the ATOMS3R are in `firmware/src/board.rs` (pins) and `lcd.rs` (display). The compiler
-chooses with `cfg(esp32)` and `cfg(esp32s3)`. `cfg(devkit)` stands for common boards with an ESP32: the BOOT button and nothing else. For a new board, add its pins there and a case in `build.sh`. It may also need its own
-`sdkconfig` file (options of ESP-IDF). The chip must have BLE. Chips with a RISC-V
-processor (such as the ESP32-C3) also need another compiler target in `build.sh`.
+chooses with `cfg(esp32)` and `cfg(esp32s3)`. `cfg(devkit)` stands for common boards with an ESP32: the BOOT
+button and nothing else. For a new board, add its pins there and a case in `build.sh`. It may also need its own `sdkconfig` file
+(options of ESP-IDF). The chip must have BLE. Chips with a RISC-V processor (such as the ESP32-C3) also need another compiler target in `build.sh`.

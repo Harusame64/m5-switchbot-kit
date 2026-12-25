@@ -79,12 +79,16 @@ LED がないため、初期設定のパスワードは USB シリアル出力�
 
 ## カスタマイズ
 
-- [自分の画像を表示する](docs/pictures.ja.md): ATOMS3R の液晶に写真やイラストを表示します（プログラム不要、日本語）
+やりたいことに合わせて、手を入れる深さを選べます。
 
-以下は英語です。
+| やりたいこと | 必要なこと | 説明 |
+|---|---|---|
+| 液晶に自分の写真やイラストを出す（ATOMS3R） | 画像を用意して、ブラウザから送る | [自分の画像を表示する](docs/pictures.ja.md) |
+| 初期値、画面の文章や色を変える | ファイルを書き換えて、ビルドし直す | [Small changes](docs/customizing.md#small-changes-to-the-kit)（英語） |
+| 新しい条件や、未対応の SwitchBot 機器を加える | Rust のプログラムを書く | [A new condition](docs/customizing.md#a-new-condition)、[Another device](docs/customizing.md#another-switchbot-device)（英語） |
+| 自分専用のアプリに作り替える | Rust のプログラムを書く。Wi-Fi、機器とのやり取り、消し忘れの防止は、付属の土台に任せられる | [An app of your own](docs/customizing.md#an-app-of-your-own)（英語）、[見本: 暑いときに扇風機をつける](firmware/examples/fan.rs) |
 
-- [Architecture](docs/architecture.md): 仕組み
-- [Customizing](docs/customizing.md): カスタマイズ方法、独自アプリの作り方
+ビルドの手順は [Build and flash](docs/customizing.md#build-and-flash)、全体の仕組みは [Architecture](docs/architecture.md) にあります（どちらも英語）。
 
 本体に書き込むファームウェアは2種類あります。ここで説明しているのは **KIT** です。もう1つの **heater**（`firmware/src/heater`）はサーバーの指示どおりに動くファームウェアの例で、サーバー側はこのリポジトリに含まれていません。
 
