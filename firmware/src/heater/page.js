@@ -57,7 +57,7 @@ const p=H().plug&&dev(H().plug),d=H().meter&&dev(H().meter);tot=p?.on&&p.left!=n
 if(d?.temp!=null)S.m.liv={temp:d.temp,hum:d.hum};S.m.bath={temp:H().target??10,hum:100*(H().duty||0)};S.clk=J.time?J.time.slice(11,13)*3600+J.time.slice(14)*60:43200;
 put('sub',Object.keys(L.subs).map(x=>`<button data-sub="${x}" id="t-${x}" aria-pressed="${x==subtab}">${L.subs[x]}</button>`).join(''),1);
 $('unit').hidden=subtab!='conf';$('leds').hidden=subtab!='leds';if(subtab=='leds'){put('leds',lights(),force);previews(mine)}else put('unit',unit(),force)};
-let turn=0;const load=async()=>{const me=++turn;try{const g=async p=>(await fetch(p)).json(),j=await g('/api/status');if(tabof()=='log')logs=(await g('/api/log')).log;if(tabof()=='setup'&&!items)items=(await g('/api/settings')).items;if(me!=turn)return;J=j;bad=0}catch{bad++}if(me==turn)draw()};
+let turn=0;const load=async()=>{const me=++turn;try{const g=async p=>(await fetch(p)).json(),j=await g('/api/status');if(tabof()=='log')logs=(await g('/api/log')).log;if(tabof()=='setup'&&!items)items=(await g('/api/settings')).items;if(me!=turn)return;J=j;J.at=Date.now();bad=0}catch{bad++}if(me==turn)draw()};
 // Next look only after the answer to the last one. Not while the page is out of sight
 let due;const loop=async()=>{clearTimeout(due);if(!document.hidden&&!booting)try{await load()}catch(e){console.error(e)}clearTimeout(due);due=setTimeout(loop,J&&(H().homeBusy||J.devices.some(d=>d.doing&&d.doing!='on'))?1000:3000)};
 document.addEventListener('visibilitychange',()=>document.hidden||loop());

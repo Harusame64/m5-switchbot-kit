@@ -23,7 +23,7 @@ pub type Reply = Result<(), &'static str>;
 const MAX_BODY: usize = 128;
 const PAGE_TYPE: (&str, &str) = ("Content-Type", "text/html; charset=utf-8");
 
-/// Number of handlers of the base (/, status, name, on, off, giveup, press, choose, botkey, log). Settings handlers are extra
+/// Number of handlers of the base (/, status, name, on, off, giveup, press, choose, botkey, log, clock). Settings handlers are extra
 const BASE_HANDLERS: usize = 11;
 
 fn server(page: &'static [u8], sockets: usize, handlers: usize, wildcard: bool) -> anyhow::Result<EspHttpServer<'static>> {

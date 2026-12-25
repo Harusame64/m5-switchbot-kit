@@ -500,6 +500,10 @@ impl Run {
         if self.done.is_none_or(|d| d.stamp() > clock.stamp() + BACK_MIN) {
             self.done = Some(clock);
         }
+        // What only a set time ends must not miss it because the clock had been ahead
+        if self.on.is_some_and(|o| o.mine && o.no_end) {
+            self.done = self.done.min(Some(clock));
+        }
     }
 
     /// Finds out who turned the plug ON or OFF
@@ -1947,6 +1951,23 @@ mod tests {
         w.power_cut(23 * 3600);
         w.minutes(5);
         assert!(!w.plug_on);
+    }
+
+    #[test]
+    fn its_end_comes_after_the_clock_was_ahead() {
+        for ahead in [5, 30, 60, 110, 130, 600] {
+            // 10:00 is shown as 10:00 and more when it turns ON. OFF at 10:15
+            let mut w = World::new(&format!("{STAY}{COLD}&x=at:10:15/127"), 600);
+            w.clock = w.clock.map(|c| c + ahead * 60);
+            w.temp = Some(190);
+            w.minutes(3);
+            assert_eq!((w.plug_on, w.ons), (true, 1), "{ahead}");
+            w.clock = w.clock.map(|c| c - ahead * 60);
+            w.minutes(8);
+            assert!(w.plug_on, "{ahead}");
+            w.minutes(6);
+            assert!(!w.plug_on, "{ahead}");
+        }
     }
 
     #[test]
