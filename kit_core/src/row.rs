@@ -307,6 +307,24 @@ impl Row {
         self.off().any(|c| at(c, now, done) == Some(true))
     }
 
+    /// Whether a set time turns it OFF
+    pub fn off_at(&self) -> bool {
+        self.off().any(|c| matches!(c, Cond::At { .. }))
+    }
+
+    /// Whether a set time for turning OFF was after `done`, however long ago
+    pub fn off_time_since(&self, now: Moment, done: Moment) -> bool {
+        self.off().any(|c| {
+            let Cond::At { times, days } = c else { return false };
+            // The last eight days have every one of the week, today up to now
+            (0..8).any(|day| {
+                let midnight = now.minus(u32::from(now.minute()) + day * u32::from(DAY));
+                days.has(midnight.weekday())
+                    && times.iter().map(|t| midnight.stamp() + u32::from(t)).any(|t| t > done.stamp() && t <= now.stamp())
+            })
+        })
+    }
+
     /// Whether a condition for turning OFF applies. Set times are left out
     pub fn off_answer(&self, read: impl Fn(Mac) -> Option<Reading>) -> Answer {
         let mut all = Some(false);

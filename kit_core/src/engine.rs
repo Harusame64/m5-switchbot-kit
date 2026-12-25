@@ -12,7 +12,8 @@
 //!
 //! The exception is a row that turns a plug ON to stay so ([`Row::no_end`]): the base only sends that ON. That it is ours is
 //! stored here before it is sent, so that the row can still end it after a restart. If the row is changed, deleted or no
-//! longer used, it is turned OFF.
+//! longer used, it is turned OFF. If a set time should end it, it also ends when that time passed while the power was out,
+//! or when the clock stays unknown.
 //!
 //! A Bot can only be pressed, and we never learn what that did. So its row presses once when the answer turns from "no"
 //! to "yes", see [`Runs::press`].
@@ -39,6 +40,9 @@ const GAVE_UP_REST_S: [u32; 4] = [60, 120, 300, 600];
 /// Extend only this often. The base ignores advertisements right after it, so doing it every time would hide that a
 /// person turned the plug OFF
 const EXTEND_EVERY_S: u32 = 30;
+/// What a set time should end is ended after the clock was not set for this long: that time may never come. Usually the clock is
+/// set again within a minute after a power cut
+const BLIND_S: u32 = 3600;
 /// After a person turned a lamp OFF, the sensor goes on saying "bright" for a moment
 const DARKER_S: u32 = 30;
 
@@ -171,6 +175,8 @@ struct Run {
     limited: bool,
     /// How many times in a row the plug did not answer
     failed: u8,
+    /// The clock has not been set since then
+    blind: Option<u32>,
     /// Set times up to here are settled. None: up to the moment the clock is known
     done: Option<Moment>,
 }
@@ -221,6 +227,7 @@ impl Runs {
                 late: None,
                 limited: false,
                 failed: 0,
+                blind: None,
                 done: (stamp != UNKNOWN).then_some(Moment::from_stamp(stamp)),
             });
         }
@@ -296,6 +303,7 @@ impl Runs {
             late: None,
             limited: false,
             failed: 0,
+            blind: None,
             done: clock,
         };
         let own = self.0.iter().position(|r| r.is_some_and(|r| r.plug == plug));
@@ -367,6 +375,7 @@ impl Runs {
         let Some(run) = self.get(row.plug) else { return Do::Nothing };
         run.follow(row, plug, now);
         run.check_clock(clock);
+        run.blind = if clock.is_some() { None } else { run.blind.or(Some(now)) };
         run.limited = false;
         let mine = run.on.filter(|o| o.mine);
         if !row.enabled || run.changed {
@@ -381,7 +390,7 @@ impl Runs {
             return Do::Nothing;
         }
         let off = row.off_answer(&read);
-        if run.off_applies(row, plug, off, clock) || run.must_off {
+        if run.off_applies(row, plug, off, clock) || run.end_missed(row, clock, now) || run.must_off {
             (run.wait, run.wait_from, run.ending, run.must_off) = (Some(Cause::Rule), now, Some(row.rest_s()), true);
             return Do::OffByRule;
         }
@@ -406,7 +415,9 @@ impl Runs {
             settle(run);
             return if on.mine { run.keep(row, plug, ask(Ask::Keep), row.inside(clock), now) } else { Do::Nothing };
         }
-        if answer != Some(true) || plug.phase != Phase::Idle {
+        // Without a clock nobody can tell when it would end
+        let endless = row.no_end() && row.off_at() && clock.is_none();
+        if answer != Some(true) || plug.phase != Phase::Idle || endless {
             return Do::Nothing;
         }
         let resting = now < run.rest_until && !(came && run.rest_boot);
@@ -419,6 +430,9 @@ impl Runs {
             return Do::Nothing; // a set time has a few minutes for this
         }
         settle(run);
+        if row.no_end() && clock.is_some() {
+            run.done = clock; // only times after this one end it, see `end_missed`
+        }
         let to_the_end = row.whole_span() || row.mode() == Mode::Stay;
         let secs = if to_the_end { AHEAD_S } else { u16::from(row.on_min()) * 60 };
         run.on = Some(On { no_end: row.no_end(), ..On::new(true, now) });
@@ -574,6 +588,17 @@ impl Run {
             self.done = clock;
         }
         self.on.is_some_and(|on| if on.mine { came || off == Some(true) } else { row.off_all() && begins })
+    }
+
+    /// Our ON has no other end than a set time, and that has passed unnoticed or may never come
+    fn end_missed(&self, row: &Row, clock: Option<Moment>, now: u32) -> bool {
+        self.on.is_some_and(|o| o.mine && o.no_end)
+            && row.off_at()
+            && match (clock, self.done) {
+                (Some(clock), Some(done)) => row.off_time_since(clock, done),
+                (Some(_), None) => false,
+                (None, _) => self.blind.is_some_and(|b| now - b >= BLIND_S),
+            }
     }
 
     /// While our ON is under way
@@ -1893,6 +1918,106 @@ mod tests {
             }
             w.minutes(60);
             assert!(!w.cut && !w.plug_on, "{new:?}");
+        }
+    }
+
+    #[test]
+    fn its_end_passes_while_the_power_is_out() {
+        for (gap, on) in [(3, true), (6, false), (30, false), (4 * 60, false), (30 * 60, false), (3 * 24 * 60, false)] {
+            // Cold since 10:00, OFF at 10:15. The power goes out at 10:10
+            let mut w = World::new(&format!("{STAY}{COLD}&x=at:10:15/127"), 600);
+            w.temp = Some(190);
+            w.minutes(10);
+            assert!(w.plug_on);
+            w.power_cut(gap * 60);
+            w.run(30);
+            assert_eq!(w.plug_on, on, "{gap}");
+            w.temp = Some(190);
+            w.minutes(20);
+            assert!(!w.plug_on, "{gap}");
+        }
+        // It did not pass: goes on, also over a day on which it does not count
+        let mut w = World::new(&format!("{STAY}{COLD}&x=at:10:15/8"), 600); // Wednesday
+        w.temp = Some(190);
+        w.minutes(20);
+        w.power_cut(60 * 60);
+        w.minutes(60);
+        assert!(w.plug_on);
+        // Unheard so far: the time yesterday was before this ON
+        w.power_cut(23 * 3600);
+        w.minutes(5);
+        assert!(!w.plug_on);
+    }
+
+    #[test]
+    fn without_a_clock_its_end_would_never_come() {
+        for (end, over) in [("&x=at:23:00/127", true), ("&x=temp:010101010101:>:300&x=at:23:00/127", true), ("&x=temp:010101010101:>:300", false), ("", false)] {
+            let mut w = World::new(&format!("{STAY}{COLD}{end}"), 600);
+            w.temp = Some(190);
+            w.minutes(10);
+            let clock = w.clock;
+            w.power_cut(60);
+            w.clock = None;
+            w.minutes(55);
+            assert!(w.plug_on, "it may still come: {end}");
+            w.minutes(10);
+            assert_eq!(w.plug_on, !over, "{end}");
+            // Nor is it turned ON again while nobody can tell when it would end
+            w.temp = Some(250);
+            w.minutes(5);
+            w.temp = Some(190);
+            w.minutes(300);
+            assert_eq!(w.plug_on, !over, "{end}");
+            w.clock = clock;
+            w.temp = Some(250);
+            w.minutes(5);
+            w.temp = Some(190);
+            w.minutes(5);
+            assert!(w.plug_on, "as always again: {end}");
+        }
+        // The clock comes back in time
+        let mut w = World::new(&format!("{STAY}{COLD}&x=at:23:00/127"), 600);
+        w.temp = Some(190);
+        w.minutes(10);
+        for _ in 0..3 {
+            let clock = w.clock.map(|c| c + 50 * 60);
+            w.clock = None;
+            w.minutes(50);
+            w.clock = clock;
+            w.minutes(2);
+        }
+        assert_eq!((w.plug_on, w.ons), (true, 1));
+        // A person's is theirs
+        let mut w = World::new(&format!("{STAY}{COLD}&x=at:23:00/127"), 600);
+        w.plug_on = true;
+        w.minutes(2);
+        w.clock = None;
+        w.minutes(300);
+        assert_eq!((w.plug_on, w.state()), (true, State::Person));
+    }
+
+    #[test]
+    fn the_clock_is_set_to_another_time() {
+        // How often it turns ON or presses, however wrong the clock was (minutes)
+        for jump in [180i64, -90, -300, 1440 * 3, -1440 * 3] {
+            let mut w = World::new("mode=for&on=3&rest=1&c=at:12:00/127", 11 * 60 + 50);
+            w.minutes(20);
+            assert_eq!(w.ons, 1);
+            w.clock = w.clock.map(|c| c.saturating_add_signed(jump * 60));
+            w.minutes(3);
+            assert_eq!((w.ons, w.plug_on), (1, false), "{jump}: not at once");
+            // A timed ON ends after its time, whatever the clock says
+            w.page_on(10);
+            w.minutes(2);
+            assert!(w.plug_on);
+            w.clock = w.clock.map(|c| c.saturating_add_signed(-jump * 60));
+            w.minutes(7);
+            assert!(w.plug_on, "{jump}");
+            w.minutes(2);
+            assert!(!w.plug_on, "{jump}");
+            // Tomorrow as always
+            w.minutes(24 * 60);
+            assert_eq!(w.ons - 1, 2, "{jump}");
         }
     }
 
