@@ -45,7 +45,7 @@ pub fn reply(r: &[u8], mark: u64) -> Reply {
         return Reply::Useless;
     }
     let part = u32::from_be_bytes([r[44], r[45], r[46], r[47]]);
-    Reply::Time(utc * 1_000_000 + (i64::from(part) * 1_000_000 >> 32))
+    Reply::Time(utc * 1_000_000 + ((i64::from(part) * 1_000_000) >> 32))
 }
 
 #[cfg(test)]
