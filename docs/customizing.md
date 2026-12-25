@@ -127,7 +127,7 @@ Flash it, use it for a while, and then look at two values in `http://switchbot.l
 | Texts on the web page, Japanese and English | `firmware/src/kit/text.js` |
 | Colors and layout of the web page | `firmware/src/ui_web/base.css` |
 | What the button, lifting and shaking do | `firmware/src/kit/target.rs` |
-| Which servers are asked for the time | `TIME_SERVERS` in `firmware/src/net.rs`. Each must allow it: see [the clock](architecture.md#the-clock). Change `web/*/privacy.html`, too |
+| Which servers are asked for the time | `TIME_SERVERS` in `firmware/src/net.rs`, and `web/*/privacy.html` (see [the clock](architecture.md#the-clock)) |
 | Time zone before anybody chooses one | `DEFAULT_ZONE` in `firmware/src/settings.rs`, and `zones` in `firmware/src/kit/page.js` |
 
 The *margin* (hysteresis) is a small buffer. It keeps a plug from switching ON and OFF again and again near a limit. With

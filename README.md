@@ -16,7 +16,7 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 - **Safe defaults.** A timed ON is always turned OFF again, even after a power cut. A plug does not switch back and forth near a
   limit. When a person switches a plug by hand, that has priority.
 - **It works without the internet.** The automations go on even without Wi-Fi. Only the time of day comes from the
-  internet: after a power cut, automations with a day or a time wait until the device has asked for it.
+  internet. After power is lost, automations with a day or time wait until the device gets the time again.
 - **Small pictures** show what is going on, on the LEDs (ATOM Matrix) or the color display (ATOMS3R). The display has scenes
   that follow the season: a room, one that looks like an old video game, a fish tank, the window of a train, rabbits on a hill, and an anime girl.
   You can also [show pictures of your own](docs/pictures.md).
