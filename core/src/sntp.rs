@@ -6,12 +6,13 @@ pub const PORT: u16 = 123;
 
 /// From 1900 (NTP) to 1970
 const TO_1970: i64 = 2_208_988_800;
-/// 2026-01-01. It cannot be earlier
+/// 2026-01-01 and 2100-01-01. It cannot be outside
 const EARLIEST: i64 = 1_767_225_600;
+const LATEST: i64 = 4_102_444_800;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
-    /// Seconds since 1970 (UTC)
+    /// Microseconds since 1970 (UTC), when the answer was sent
     Time(i64),
     /// "Kiss of death": the server does not want to be asked, or not so often
     Refused,
@@ -40,7 +41,11 @@ pub fn reply(r: &[u8], mark: u64) -> Reply {
     // The count starts anew in 2036. The upper half is before that, from 1968
     let era = if secs >> 31 == 1 { 0 } else { 1 << 32 };
     let utc = i64::from(secs) + era - TO_1970;
-    if unsure || stratum > 15 || secs == 0 || utc < EARLIEST { Reply::Useless } else { Reply::Time(utc) }
+    if unsure || stratum > 15 || secs == 0 || !(EARLIEST..LATEST).contains(&utc) {
+        return Reply::Useless;
+    }
+    let part = u32::from_be_bytes([r[44], r[45], r[46], r[47]]);
+    Reply::Time(utc * 1_000_000 + (i64::from(part) * 1_000_000 >> 32))
 }
 
 #[cfg(test)]
@@ -60,11 +65,14 @@ mod tests {
     #[test]
     fn answers() {
         let secs = (1_798_156_800 + TO_1970) as u32;
-        assert_eq!(reply(&answer(0x24, 1, secs), MARK), Reply::Time(1_798_156_800));
+        assert_eq!(reply(&answer(0x24, 1, secs), MARK), Reply::Time(1_798_156_800_000_000));
+        let mut half = answer(0x24, 1, secs);
+        half[44] = 0x80;
+        assert_eq!(reply(&half, MARK), Reply::Time(1_798_156_800_500_000));
         assert_eq!(reply(&answer(0x24, 1, 0), MARK), Reply::Useless);
         // 2036-02-07 06:28:16 is 0, and a second later
-        assert_eq!(reply(&answer(0x24, 1, 1), MARK), Reply::Time(2_085_978_497));
-        assert_eq!(reply(&answer(0x24, 1, u32::MAX), MARK), Reply::Time(2_085_978_495));
+        assert_eq!(reply(&answer(0x24, 1, 1), MARK), Reply::Time(2_085_978_497_000_000));
+        assert_eq!(reply(&answer(0x24, 1, u32::MAX), MARK), Reply::Time(2_085_978_495_000_000));
     }
 
     #[test]
@@ -79,6 +87,7 @@ mod tests {
         assert_eq!(reply(&answer(0x24, 16, 4_000_000_000), MARK), Reply::Useless);
         assert_eq!(reply(&answer(0x24, 2, (EARLIEST + TO_1970) as u32 - 1), MARK), Reply::Useless, "2025");
         assert_eq!(reply(&answer(0x24, 2, 1 << 31), MARK), Reply::Useless, "1968");
+        assert_eq!(reply(&answer(0x24, 2, i32::MAX as u32), MARK), Reply::Useless, "2104");
         for (code, want) in [(b"DENY", Reply::Refused), (b"RSTR", Reply::Refused), (b"RATE", Reply::Refused), (b"INIT", Reply::Useless)] {
             let mut r = answer(0xe4, 0, 0);
             r[12..16].copy_from_slice(code);

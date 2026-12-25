@@ -5,7 +5,7 @@
 //! - After an ordinary restart the clock goes on. All devices of a time zone restart at 3:00, so each waits for a different
 //!   while: those who run the servers ask not to come all at once, nor at a set time of day
 //! - A server that says that we should not ask is left alone for a day, or until the next restart
-//! - After a crash the clock may be wrong by as much as the slow oscillator was off since the start. That lasts until an answer
+//! - After a crash the clock is set anew. Not at once, or a device that crashes again and again would ask each time
 
 /// From one question to the next while looking for a server that answers
 pub const WAIT_S: u32 = 20;
@@ -29,8 +29,8 @@ const REFUSED_S: u32 = 24 * 3600;
 pub enum Clock {
     /// Not at all: the power was off
     Lost,
-    /// It may be off by a while, as after a crash. If that happens again and again, nobody must be asked each time
-    Doubtful,
+    /// Not at all: we crashed
+    Crashed,
     Kept,
 }
 
@@ -86,7 +86,7 @@ impl<const N: usize> Asking<N> {
     pub fn new(now: u32, clock: Clock, random: u32) -> Self {
         let next = now + match clock {
             Clock::Lost => 0,
-            Clock::Doubtful => 60 + random % 240,
+            Clock::Crashed => 60 + random % 120,
             Clock::Kept => 300 + random % 3300,
         };
         Self { server: 0, next, failed: 0, since: next, not_before: [0; N], asked: 0, answered_at: None }
@@ -107,7 +107,7 @@ impl<const N: usize> Asking<N> {
         Some(server)
     }
 
-    /// `asked_at`: when the question went out. `set`: the clock is set now
+    /// `asked_at`: when the question was over. `set`: the clock is set now
     pub fn got(&mut self, asked_at: u32, set: bool, got: Got) {
         if got == Got::Time && set {
             // Stays with the one that answers
@@ -173,14 +173,14 @@ mod tests {
     fn some_time_after_a_restart() {
         let first = |clock, random| {
             let mut a = Asking::<2>::new(10, clock, random);
-            assert_eq!(a.state(true), State::Kept);
-            let asked = run(&mut a, 10, 2 * HOUR, true, |_, _| Got::Time);
+            assert_eq!(a.state(clock == Clock::Kept), if clock == Clock::Kept { State::Kept } else { State::Unknown });
+            let asked = run(&mut a, 10, 2 * HOUR, clock == Clock::Kept, |_, _| Got::Time);
             assert_eq!(asked.len(), 1);
             asked[0].0
         };
         for random in [0, 1, 1000, 3299, u32::MAX] {
             assert!((310..=HOUR + 15).contains(&first(Clock::Kept, random)));
-            assert!((70..=315).contains(&first(Clock::Doubtful, random)));
+            assert!((70..=195).contains(&first(Clock::Crashed, random)));
         }
         assert_ne!(first(Clock::Kept, 100), first(Clock::Kept, 2000));
     }
@@ -244,9 +244,9 @@ mod tests {
     #[test]
     fn restarting_again_and_again() {
         // Every 50 seconds. Nobody is asked, unless the clock is lost each time
-        for (clock, most) in [(Clock::Kept, 0), (Clock::Doubtful, 0), (Clock::Lost, 3)] {
+        for (clock, most) in [(Clock::Kept, 0), (Clock::Crashed, 0), (Clock::Lost, 3)] {
             for random in [0, 7, u32::MAX] {
-                let asked = run(&mut Asking::<2>::new(5, clock, random), 5, 50, clock != Clock::Lost, |_, _| Got::Nothing);
+                let asked = run(&mut Asking::<2>::new(5, clock, random), 5, 50, clock == Clock::Kept, |_, _| Got::Nothing);
                 assert!(asked.len() <= most);
             }
         }

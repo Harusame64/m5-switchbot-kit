@@ -86,9 +86,9 @@ pub fn time_asking() -> Option<TimeAsking> {
 
 fn new_asking() -> TimeAsking {
     let clock = match sys::local_time() {
+        Some(_) => Clock::Kept,
+        None if sys::crashed() => Clock::Crashed,
         None => Clock::Lost,
-        Some(_) if sys::restarted_by_us() => Clock::Kept,
-        Some(_) => Clock::Doubtful,
     };
     Asking::new(sys::uptime_s(), clock, sys::random())
 }
@@ -96,8 +96,7 @@ fn new_asking() -> TimeAsking {
 /// Asks for the time if it is time to. The mutex is not held while waiting
 #[inline(never)]
 fn check_time(asking: &mut TimeAsking) {
-    let now = sys::uptime_s();
-    if let Some(i) = asking.due(now) {
+    if let Some(i) = asking.due(sys::uptime_s()) {
         let server = TIME_SERVERS[i];
         info!("asking {server} for the time");
         let got = match ask_time(server) {
@@ -115,7 +114,8 @@ fn check_time(asking: &mut TimeAsking) {
                 Got::Nothing
             }
         };
-        asking.got(now, sys::local_time().is_some(), got);
+        // Finding the name can take a while, too. The next question counts from here
+        asking.got(sys::uptime_s(), sys::local_time().is_some(), got);
     }
     *TIME.lock().unwrap_or_else(PoisonError::into_inner) = Some(*asking);
 }
@@ -136,7 +136,8 @@ fn ask_time(server: &str) -> std::io::Result<Reply> {
         let n = socket.recv(&mut buf)?;
         match sntp::reply(&buf[..n], mark) {
             Reply::Useless => {}
-            good => return Ok(good),
+            Reply::Refused => return Ok(Reply::Refused),
+            Reply::Time(utc) => return Ok(Reply::Time(utc + sent.elapsed().as_micros() as i64 / 2)),
         }
     }
 }

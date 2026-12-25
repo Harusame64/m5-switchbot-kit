@@ -109,11 +109,28 @@ fn utc() -> i64 {
     unsafe { sys::time(core::ptr::null_mut()) }.into()
 }
 
-/// `utc`: seconds since 1970
+/// `utc`: microseconds since 1970. If the clock is nearly right it is only made to run faster or slower for a while. If it jumped
+/// back over a full minute, what has just begun would end again
 pub fn set_clock(utc: i64) {
-    let now = sys::timeval { tv_sec: utc, tv_usec: 0 };
+    const NEARLY_S: u64 = 10;
+    let (secs, micros) = (utc.div_euclid(1_000_000), utc.rem_euclid(1_000_000));
+    let near = secs.abs_diff(self::utc()) < NEARLY_S;
+    let mut now = sys::timeval { tv_sec: secs, tv_usec: micros as _ };
     // SAFETY: only reads the struct, which outlives the call
-    unsafe { sys::settimeofday(&now, core::ptr::null()) };
+    unsafe {
+        sys::sntp_set_sync_mode(if near { sys::sntp_sync_mode_t_SNTP_SYNC_MODE_SMOOTH } else { sys::sntp_sync_mode_t_SNTP_SYNC_MODE_IMMED });
+        sys::sntp_sync_time(&mut now);
+    }
+}
+
+/// At boot. Only an orderly restart carries the clock over properly. After a crash it can be off by minutes, and what is
+/// set for a time of day would come at a wrong one, or twice
+pub fn forget_doubtful_clock() {
+    if !restarted_by_us() {
+        let none = sys::timeval { tv_sec: 0, tv_usec: 0 };
+        // SAFETY: only reads the struct, which outlives the call
+        unsafe { sys::settimeofday(&none, core::ptr::null()) };
+    }
 }
 
 /// Local time. None until NTP has set the clock
@@ -134,9 +151,14 @@ pub fn reset_reason() -> u32 {
     unsafe { sys::esp_reset_reason() }
 }
 
-/// Whether we restarted in an orderly way ourselves. Only then does ESP-IDF carry the clock over properly
-pub fn restarted_by_us() -> bool {
+/// Whether we restarted in an orderly way ourselves
+fn restarted_by_us() -> bool {
     reset_reason() == sys::esp_reset_reason_t_ESP_RST_SW
+}
+
+/// Neither that nor the power was switched on: we crashed, hung, or the power is too weak
+pub fn crashed() -> bool {
+    !restarted_by_us() && reset_reason() != sys::esp_reset_reason_t_ESP_RST_POWERON
 }
 
 /// Has the current task watched. Restarts if `feed` stops being called (the timeout is TASK_WDT in sdkconfig)

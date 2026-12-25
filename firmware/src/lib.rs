@@ -444,6 +444,7 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     info!("boot reset={}", sys::reset_reason());
+    sys::forget_doubtful_clock();
     if !switch::on_intended_device() {
         warn!("this firmware is for another device ({}); no plug will be operated", option_env!("SBL_DEVICE_MAC").unwrap_or(""));
     }
