@@ -125,7 +125,7 @@ Flash it, use it for a while, and then look at two values in `http://switchbot.l
 | Texts on the web page, Japanese and English | `firmware/src/kit/text.js` |
 | Colors and layout of the web page | `firmware/src/ui_web/base.css` |
 | What the button, lifting and shaking do | `firmware/src/kit/target.rs` |
-| Time zone | `set_japan_time` in `firmware/src/sys.rs` |
+| Time zone before anybody chooses one | `ZONE_KEY` in `firmware/src/settings.rs` |
 
 The *margin* (hysteresis) is a small buffer. It keeps a plug from switching ON and OFF again and again near a limit. With "below 20 °C" and a margin of 0.5 °C,
 the condition begins below 20.0 °C and ends at 20.5 °C.

@@ -9,6 +9,8 @@ use anyhow::Context as _;
 use esp_idf_svc::handle::RawHandle as _;
 use esp_idf_svc::nvs::{EspNvs, NvsDefault};
 use esp_idf_svc::sys;
+use log::warn;
+use sbl_core::zone::Zone;
 
 pub struct Heap {
     pub free: usize,
@@ -85,34 +87,36 @@ pub fn uptime_s() -> u32 {
     (unsafe { sys::esp_timer_get_time() } / 1_000_000) as u32
 }
 
-/// Sets local time to Japan (NTP sets UTC)
-pub fn set_japan_time() {
-    std::env::set_var("TZ", "JST-9");
-    // SAFETY: only rereads TZ. Called first thing at boot, before any other thread converts times
-    unsafe { sys::tzset() };
+/// The clock runs in UTC; this is where we are
+static ZONE: OnceLock<Zone> = OnceLock::new();
+
+/// Once, at boot
+pub fn set_zone(v: Option<&str>) {
+    let zone = v.and_then(Zone::parse).unwrap_or_else(|| {
+        warn!("cannot read the time zone {v:?}; using Japan");
+        Zone::JAPAN
+    });
+    let _ = ZONE.set(zone);
+}
+
+fn zone() -> Zone {
+    ZONE.get().copied().unwrap_or(Zone::JAPAN)
+}
+
+/// Seconds since 1970 (UTC). Small until NTP has set the clock
+fn utc() -> i64 {
+    // SAFETY: only returns a value
+    unsafe { sys::time(core::ptr::null_mut()) }.into()
 }
 
 /// Local time. None until NTP has set the clock
 pub fn local_time() -> Option<crate::Clock> {
-    // SAFETY: time only returns a value. localtime_r writes only to the tm passed in
-    let tm = unsafe {
-        let now = sys::time(core::ptr::null_mut());
-        let mut tm: sys::tm = core::mem::zeroed();
-        if sys::localtime_r(&now, &mut tm).is_null() {
-            return None;
-        }
-        tm
-    };
-    let year = u16::try_from(tm.tm_year + 1900).ok().filter(|y| *y >= 2025)?;
-    let b = |v: i32| u8::try_from(v).unwrap_or(0);
-    Some(crate::Clock {
-        year,
-        month: b(tm.tm_mon + 1),
-        day: b(tm.tm_mday),
-        hour: b(tm.tm_hour),
-        minute: b(tm.tm_min),
-        weekday: b(tm.tm_wday),
-    })
+    let t = zone().local(utc())?;
+    Some(crate::Clock { year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, weekday: t.weekday })
+}
+
+pub fn skipped(within: u16) -> u16 {
+    zone().skipped(utc(), within)
 }
 
 pub fn reset_reason() -> u32 {

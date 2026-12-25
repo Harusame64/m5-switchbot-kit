@@ -82,7 +82,8 @@ needed to read them.
 | `Stopping` | Sending OFF and checking the result | `Idle` when the plug is confirmed OFF, or when it answers OFF 3 times but still says ON: then a person is turning it ON again |
 
 Times are in seconds since the device started. For the time of day, use `sbl_base::clock()`. It returns `None` until the
-clock has been set over the network. The time zone is fixed to Japan (`set_japan_time` in `sys.rs`).
+clock has been set over the network. It runs in UTC. `core/src/zone.rs` turns that into local time, with
+the time zone from the settings (Japan if none is chosen). The web page works out the rules for summer time from what the browser knows.
 
 ## Threads and locks
 

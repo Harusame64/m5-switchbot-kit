@@ -4,8 +4,25 @@
 pub const DAY: u16 = 1440;
 
 /// A local date and time, to the minute
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Moment(u32);
+#[derive(Debug, Clone, Copy)]
+pub struct Moment(u32, u16);
+
+impl PartialEq for Moment {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+impl Eq for Moment {}
+impl PartialOrd for Moment {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Moment {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+}
 
 impl Moment {
     /// From a date (proleptic Gregorian, 1970 or later) and the minutes since 0:00
@@ -14,14 +31,21 @@ impl Moment {
         let (y, m, d) = (u32::from(year), u32::from(month), u32::from(day));
         let y = if m <= 2 { y - 1 } else { y };
         let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
-        Self(days.saturating_sub(719_468) * u32::from(DAY) + u32::from(minute))
+        Self(days.saturating_sub(719_468) * u32::from(DAY) + u32::from(minute), 0)
     }
     /// Minutes since 1970, for storing
     pub fn stamp(self) -> u32 {
         self.0
     }
     pub fn from_stamp(stamp: u32) -> Self {
-        Self(stamp)
+        Self(stamp, 0)
+    }
+    /// Summer time has just begun, and the clock left out so many minutes: what was set for then is due now
+    pub fn after_skipping(self, minutes: u16) -> Self {
+        Self(self.0, minutes)
+    }
+    pub fn skipped(self) -> u32 {
+        self.1.into()
     }
     pub fn minute(self) -> u16 {
         (self.0 % u32::from(DAY)) as u16
@@ -31,7 +55,7 @@ impl Moment {
         ((self.0 / u32::from(DAY) + 4) % 7) as u8
     }
     pub fn minus(self, minutes: u32) -> Self {
-        Self(self.0.saturating_sub(minutes))
+        Self(self.0.saturating_sub(minutes), 0)
     }
 }
 

@@ -9,7 +9,7 @@
 //! - Apps cannot touch the state of the base directly. They act through [`Plugs`] (inside `decide`) and
 //!   [`start`], [`extend`], [`off`], [`stop`] (from the app's thread or pages), and read with [`view`] and [`device`]
 //! - BLE and plugs keep working while Wi-Fi is down
-//! - The clock is set by NTP once Wi-Fi is up (Japan time). Read it with [`clock`]
+//! - The clock is set by NTP once Wi-Fi is up. It runs in UTC, and the settings hold the time zone (Japan if none is chosen). Read it with [`clock`]
 //! - Precautionary restarts (1 minute of low memory, daily at 3:00, 26 hours). The rules are in `sbl_core::restart`
 pub mod art;
 mod board;
@@ -400,7 +400,7 @@ pub fn setting(key: &str) -> Option<String> {
     settings::get(key)
 }
 
-/// Local time (Japan). `weekday` 0 is Sunday
+/// Local time, in the time zone of the settings. `weekday` 0 is Sunday
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clock {
     pub year: u16,
@@ -429,6 +429,11 @@ pub fn clock() -> Option<Clock> {
     sys::local_time()
 }
 
+/// Minutes that the clock left out within the last `within` minutes, because summer time began. Otherwise 0
+pub fn clock_skipped(within: u16) -> u16 {
+    sys::skipped(within)
+}
+
 /// Records the spare stack of the app's thread (5th in `stack` of `/api/status`)
 pub fn note_stack() {
     sys::note_stack(sys::APP);
@@ -438,7 +443,6 @@ pub fn note_stack() {
 pub fn run(app: &'static App) -> anyhow::Result<()> {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
-    sys::set_japan_time();
     info!("boot reset={}", sys::reset_reason());
     if !switch::on_intended_device() {
         warn!("this firmware is for another device ({}); no plug will be operated", option_env!("SBL_DEVICE_MAC").unwrap_or(""));
@@ -449,6 +453,7 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     let nvs = EspDefaultNvsPartition::take()?;
     let store = Store::open(nvs.clone())?;
     settings::init(app, &store, &nvs);
+    sys::set_zone(setting(settings::ZONE_KEY).as_deref());
     // The page that installs the kit reads this (web/install.js), to show which device it is about to write to
     info!("this is {}.local on {}", setting(settings::HOST_KEY).as_deref().unwrap_or(settings::DEFAULT_HOST), board::NAME);
     (app.init)(&store);

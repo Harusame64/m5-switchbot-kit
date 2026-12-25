@@ -380,7 +380,7 @@ impl Cond {
 fn at(c: &Cond, now: Option<Moment>, done: Moment) -> Answer {
     let Cond::At { times, days } = c else { return Some(false) };
     let now = now?;
-    let mut late = (0..LATE_MIN).map(|k| now.minus(k)).take_while(|m| *m > done);
+    let mut late = (0..LATE_MIN + now.skipped()).map(|k| now.minus(k)).take_while(|m| *m > done);
     Some(late.any(|m| days.has(m.weekday()) && times.iter().any(|t| t == m.minute())))
 }
 

@@ -73,6 +73,8 @@ pub const DEFAULT_HOST: &str = match option_env!("SBL_HOST") {
 /// Key of the address that this device should always have. Without one, the router decides
 pub const ADDRESS_KEY: &str = "ip";
 
+/// Key of the time zone, as in `sbl_core::zone`
+pub const ZONE_KEY: &str = "zone";
 /// Key of the hours during which the LEDs are off
 pub const NIGHT_KEY: &str = "night";
 /// Key of the minutes without a touch after which the display goes off (only on devices which have one)
@@ -101,6 +103,17 @@ static BASE: &[Setting] = &[Setting {
     max: 15,
     default: None,
     check: |v| crate::net::check_address(sbl_core::address::parse(v).ok_or("IP アドレスは 192.168.1.50 の形で入力してください")?),
+    legacy: None,
+    pick: None,
+}, Setting {
+    key: ZONE_KEY,
+    label: "時刻の地域",
+    hint: "日本は Asia/Tokyo 540（UTC との差を分で）。夏時間のある地域は、差と始まり・終わりも続けて書く",
+    secret: false,
+    guards: None,
+    max: 80,
+    default: Some("Asia/Tokyo 540"),
+    check: |v| sbl_core::zone::Zone::parse(v).map(|_| ()).ok_or("地域の値が正しくありません"),
     legacy: None,
     pick: None,
 }, Setting {

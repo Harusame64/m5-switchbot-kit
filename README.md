@@ -42,8 +42,8 @@ This is an unofficial project. It has no connection to SwitchBot or M5Stack.
 | To operate | SwitchBot Plug Mini (Japan and US versions), Bot in press mode |
 | To install | Chrome or Edge on a computer, and a USB cable that carries data. There is nothing to build |
 
-The limits: 3 plugs, 1 Bot, 4 automations. The time zone is fixed to Japan for now
-([how to change it](docs/customizing.md#small-changes-to-the-kit)).
+The limits: 3 plugs, 1 Bot, 4 automations ([how to change them](docs/customizing.md#small-changes-to-the-kit)).
+The time zone is Japan until you choose yours under **Settings** → **This device**. It follows summer time.
 
 ## Start
 

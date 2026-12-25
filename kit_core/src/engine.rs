@@ -23,7 +23,10 @@
 use sbl_core::Mac;
 
 use crate::row::{Ask, Mode, Reading, Row, Rows, LATE_MIN, MAX_ROWS};
-use crate::time::{Moment, DAY};
+use crate::time::Moment;
+
+/// The clock never goes back further than this when summer time ends
+const BACK_MIN: u32 = 120;
 
 /// After [`Row::cap_h`] hours in a row it rests for at least this long
 const CAP_REST_S: u32 = 600;
@@ -471,8 +474,9 @@ impl Run {
         if core::mem::take(&mut self.away) {
             self.done = Some(clock);
         }
-        // Also if the clock had been far ahead, or no set time would count for all that time
-        if self.done.is_none_or(|d| d.stamp() > clock.stamp() + u32::from(DAY)) {
+        // Also if the clock had been far ahead (or in another time zone), or no set time would count for all that time. When summer
+        // time ends, it goes back by an hour: what is settled stays so
+        if self.done.is_none_or(|d| d.stamp() > clock.stamp() + BACK_MIN) {
             self.done = Some(clock);
         }
     }
@@ -620,6 +624,8 @@ mod tests {
         moving: bool,
         moved_at: Option<u32>,
         daylight: bool,
+        /// Summer time began at this time (`now`)
+        jumped: Option<u32>,
         open: bool,
         /// Its last advertisement, and when
         sensor: (Sensor, u32),
@@ -658,6 +664,7 @@ mod tests {
                 moving: false,
                 moved_at: None,
                 daylight: false,
+                jumped: None,
                 open: false,
                 sensor: (Sensor { moved_s: 9999, open: false, door_s: 0, bright: false }, 0),
                 was_bright: false,
@@ -690,7 +697,8 @@ mod tests {
             self.stored = b[..n].to_vec();
         }
         fn moment(&self) -> Option<Moment> {
-            self.clock.map(|c| Moment::from_stamp((c / 60) as u32))
+            let skipped = self.jumped.is_some_and(|j| self.now - j < LATE_MIN * 60);
+            self.clock.map(|c| Moment::from_stamp((c / 60) as u32).after_skipping(if skipped { 60 } else { 0 }))
         }
         fn state(&self) -> State {
             self.runs.state(P, self.now)
@@ -792,6 +800,43 @@ mod tests {
             (self.heard, self.asked_off, self.moved_at) = (None, false, None);
             self.sensor.1 = 0;
             self.clock = self.clock.map(|c| c + secs);
+        }
+    }
+
+    #[test]
+    fn summer_time_begins() {
+        for (set, times) in [("01:30", 1), ("01:58", 1), ("02:00", 1), ("02:30", 1), ("02:59", 1), ("03:00", 1), ("03:20", 1), ("01:30,02:30", 2)] {
+            let mut w = World::new(&format!("mode=for&on=3&rest=1&c=at:{set}/127"), 60);
+            w.minutes(60);
+            w.clock = w.clock.map(|c| c + 3600);
+            w.jumped = Some(w.now);
+            w.minutes(90);
+            assert_eq!((w.ons, w.plug_on), (times, false), "{set}");
+        }
+    }
+
+    #[test]
+    fn summer_time_ends() {
+        // The hour from 1:00 comes twice
+        for set in ["00:30", "00:59", "01:00", "01:30", "01:59", "02:00", "02:20"] {
+            let mut w = World::new(&format!("mode=for&on=3&rest=1&c=at:{set}/127"), 10);
+            w.minutes(110);
+            w.clock = w.clock.map(|c| c - 3600);
+            w.minutes(100);
+            assert_eq!((w.ons, w.plug_on), (1, false), "{set}");
+        }
+    }
+
+    #[test]
+    fn to_another_time_zone() {
+        for hours in [-14i64, -3, 5, 14] {
+            let mut w = World::new("mode=for&on=3&rest=1&c=at:12:00/127", 11 * 60 + 58);
+            w.minutes(10);
+            assert_eq!(w.ons, 1);
+            w.power_cut(60);
+            w.clock = w.clock.map(|c| c.saturating_add_signed(hours * 3600));
+            w.minutes(24 * 60 + 14 * 60);
+            assert!(w.ons >= 2 && !w.plug_on, "{hours}: not for long without the set time ({})", w.ons);
         }
     }
 
