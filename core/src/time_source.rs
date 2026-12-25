@@ -41,13 +41,13 @@ impl<'a> Source<'a> {
     }
 }
 
-/// A name or an IPv4 address, without a port or anything else
+/// A name or an IPv4 address, without a port or anything else. Computers at home may have a `_` in theirs
 fn server_ok(s: &str) -> bool {
     if s.len() > NAME_MAX {
         return false;
     }
     let label = |l: &str| {
-        !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     };
     // lwIP would understand "1.2" and "127.0x1" as addresses, too
     let number = |l: &str| l.starts_with("0x") || l.starts_with("0X") || l.bytes().all(|b| b.is_ascii_digit());
@@ -65,12 +65,12 @@ mod tests {
     fn what_can_be_chosen() {
         assert_eq!(Source::parse(""), Some(Source::Ours));
         assert_eq!(Source::parse("off"), Some(Source::Nobody));
-        for ok in ["192.168.1.1", "10.0.0.5", "ntp.nict.jp", "nas.local", "Router", "3nas", "ntp1.example.com", "a-b.c", &"a".repeat(63)] {
+        for ok in ["192.168.1.1", "10.0.0.5", "ntp.nict.jp", "nas.local", "Router", "3nas", "MY_PC.local", "ntp1.example.com", "a-b.c", &"a".repeat(63)] {
             assert_eq!(Source::parse(ok), Some(Source::Theirs(ok)), "{ok}");
         }
         for bad in [
             " ", "a b", "http://a.jp", "a.jp:123", "a.jp/", "192.168.1", "192.168.1.256", "1", "127.0x1", "0x7f000001", "::1", "[::1]", "fe80::1", "a..b", ".a", "a.",
-            "-a", "a-", "a.-b", "居間", "a_b", "0.0.0.0", "127.0.0.1", "224.0.1.1", "255.255.255.255", "ntp.1", &"a".repeat(64),
+            "-a", "a-", "a.-b", "居間", "0.0.0.0", "127.0.0.1", "224.0.1.1", "255.255.255.255", "ntp.1", &"a".repeat(64),
         ] {
             assert_eq!(Source::parse(bad), None, "{bad}");
         }
