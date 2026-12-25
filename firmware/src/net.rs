@@ -383,9 +383,9 @@ fn setup_mode(mut wifi: Wifi, nvs: &EspDefaultNvsPartition, has_saved: bool) -> 
                 wifi.set_configuration(&mixed(c))?;
                 let ip = connect(&mut wifi)?;
                 save(nvs, &ssid, &pass)?;
-                // After the restart we take the fixed address, if it belongs to this network
+                // After the restart we take the fixed address, if this network has it free
                 let fixed = settings::get(ADDRESS_KEY).as_deref().and_then(sbl_core::address::parse);
-                Ok(fixed.filter(|f| lease(&wifi).is_ok_and(|l| l.fits(*f))).map_or(ip, |f| f.to_string()))
+                Ok(fixed.filter(|f| lease(&wifi).is_ok_and(|l| l.decide(Some(*f), taken) == How::Fixed)).map_or(ip, |f| f.to_string()))
             });
             heap_line("after the trial");
             match result {
