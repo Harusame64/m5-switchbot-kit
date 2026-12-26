@@ -26,11 +26,11 @@ use sbl_core::text::{host_name_ok, next_host_name, parse_wifi};
 use crate::clock::Asker;
 use crate::control::{Store, NS};
 use crate::settings::{self, ADDRESS_KEY, DEFAULT_HOST, HOST_KEY};
+use crate::board::SETUP_SSID;
 use crate::{heap_line, sys, ui, web, App};
 
 /// Same as the component's default
 pub const SETUP_IP: Ipv4Addr = Ipv4Addr::new(192, 168, 71, 1);
-use sbl_core::screen::SETUP_SSID;
 const SETUP_IDLE_S: u32 = 600;
 /// How many times to ask whether a name is taken before claiming it, and how long to wait
 const NAME_TRIES: usize = 9;

@@ -69,7 +69,7 @@ espflash flash --partition-table partitions.csv target/sbl-firmware-devkit.elf #
 
 Flashing keeps your settings, names and automations.
 
-**4. Connect it to your Wi-Fi.** A new device opens its own Wi-Fi network, `m5-switchbot-kit`. It shows the password on its LEDs
+**4. Connect it to your Wi-Fi.** A new device opens its own Wi-Fi network, such as `m5-switchbot-kit-matrix`. It shows the password on its LEDs
 or display. Join this network with your phone and enter your home Wi-Fi. Then open <http://switchbot.local/>.
 
 ### Boards without LEDs
@@ -78,7 +78,7 @@ A board built with `SBL_BOARD=devkit` cannot show the password of its Wi-Fi netw
 `espflash monitor` and restart the board (button EN or RST). Look for this line:
 
 ```
-setup mode: join Wi-Fi 'm5-switchbot-kit' with password ... and open http://.../
+setup mode: join Wi-Fi 'm5-switchbot-kit-esp32' with password ... and open http://.../
 ```
 
 To enter another Wi-Fi later, restart the board and then, within 4 seconds, hold the BOOT button for a second. Do not hold it
@@ -124,7 +124,7 @@ Flash it, use it for a while, and then look at two values in `http://switchbot.l
 | Default margin of temperature and humidity; longest time ON without a break | `MARGIN_C`, `MARGIN_H`, `CAP_H` in `kit_core/src/row.rs` |
 | How often an app may switch (all apps) | `MAX_PER_HOUR`, `GAP_S` in `core/src/limit.rs` |
 | What a new automation contains at first | `edit` and `fresh` in `firmware/src/kit/rules.js` |
-| Texts on the web page, Japanese and English | `firmware/src/kit/text.js` |
+| Texts on the web page, Japanese and English | `firmware/src/kit/text.js` (about a server of your own: `server.js`) |
 | Colors and layout of the web page | `firmware/src/ui_web/base.css` |
 | What the button, lifting and shaking do | `firmware/src/kit/target.rs` |
 | Which servers are asked for the time | `TIME_SERVERS` in `firmware/src/clock.rs`, and `web/*/privacy.html` (see [the clock](architecture.md#the-clock)) |
@@ -289,8 +289,8 @@ Perhaps you do not need to change the firmware at all.
   (`secs`), so that the plug goes OFF even if your program stops.
 - **Send data to your own server:** the KIT can send its measurements and events once a minute. Enter the address and the token in
   the settings of the KIT. By default it accepts only certificates signed by Amazon Root CA 1, so the server is normally on AWS. For
-  another server, set `SBL_HEATER_CA` in `local.env` to the full path of its root certificate (PEM file) and build again. The message is
-  made in `kit_core/src/report.rs`:
+  another server, set `SBL_HEATER_CA` in `local.env` to the full path of its root certificate (PEM file) and build again. The settings
+  show the next message, and can send it at once. It is made in `kit_core/src/report.rs`:
 
   ```json
   {"v":1,"host":"switchbot","uptime_s":600,"seq":3,

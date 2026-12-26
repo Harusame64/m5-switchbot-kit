@@ -40,7 +40,7 @@ fn main() {
     for f in ["app.js", "page.js", "text.js"] {
         println!("cargo:rerun-if-changed=src/heater/{f}");
     }
-    pages("kit", &["ui_web/led.js", "kit/base.js", "kit/app.js"], &out_dir);
+    pages("kit", &["ui_web/led.js", "kit/base.js", "kit/server.js", "kit/app.js"], &out_dir);
     pages("heater", &["ui_web/led.js", "heater/app.js"], &out_dir);
 }
 

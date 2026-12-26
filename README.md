@@ -52,7 +52,7 @@ The time zone is Japan until you choose yours under **Settings** → **This devi
 1. Open the [install page](https://harusame64.github.io/m5-switchbot-kit/en/install.html) and write it from your browser. You can also
    [download a file and write it yourself](docs/install.md), or
    [build it yourself](docs/customizing.md#build-and-flash).
-2. The device opens a Wi-Fi network called `m5-switchbot-kit` and shows its password on the LEDs or the display. Join it with your
+2. The device opens a Wi-Fi network whose name ends in the model, such as `m5-switchbot-kit-matrix`, and shows its password on the LEDs or the display. Join it with your
    phone and enter your home Wi-Fi.
 3. Go back to your home Wi-Fi with your phone. Open <http://switchbot.local/>, add your plug, and create an automation. Try it with a lamp first.
    From the second device on, the name changes by itself to `switchbot-2.local`, `switchbot-3.local` and so on. Keep the first

@@ -3,6 +3,7 @@
 <style>:root{color-scheme:light dark}body{font:1em/1.6 system-ui,sans-serif;max-width:28em;margin:1em auto;padding:0 1em}
 h1{font-size:1.2em}input,button{font:inherit;box-sizing:border-box}label{display:block;margin:.8em 0}
 input{display:block;width:100%;padding:.4em}button{padding:.5em 2em}</style>
+<p id="d" hidden><b style="font-size:1.6em;line-height:1.2"></b><br><small></small></p>
 <h1>家の Wi-Fi につなぐ</h1><form id="f">
 <label>Wi-Fi の名前<input name="ssid" list="l" required autocapitalize="off" autocomplete="off"></label><datalist id="l"></datalist>
 <label>パスワード（無ければ空）<input name="pass" type="password" maxlength="64" autocomplete="off"></label>
@@ -15,7 +16,7 @@ const say=t=>{if($('m').textContent!=t)$('m').textContent=t},wait='つないで�
 // When the radio drops, a reply never comes. Give up after 4 seconds
 const get=(o={})=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);return fetch('/api/wifi',{...o,signal:c.signal}).finally(()=>clearTimeout(t))};
 const load=async()=>{const mine=sent;try{const j=await(await get()).json();lost=0;
-if(!filled){filled=true;$('l').replaceChildren(...j.ssids.map(s=>new Option(s,s)))}
+if(!filled){filled=true;const[n,s]=$('d').querySelectorAll('b,small');n.textContent=j.board=='ESP32'?'ESP32 ボード':j.board;s.textContent=`この本体を設定します（番号 ${j.id}）`;$('d').hidden=false;$('l').replaceChildren(...j.ssids.map(s=>new Option(s,s)))}
 if(mine==sent){seen=j.n;
 if(j.state=='ok'){b.disabled=true;say('保存しました。家の Wi-Fi に戻って http://'+j.host+'.local/ を開いてください（同じ名前の機器が居れば -2 などが付きます）。開けなければ http://'+j.ip+'/ です（本体のボタンを押すと LED に出ます）。');return}
 if(j.state=='trying'){b.disabled=true;want=j.n;say(wait)}

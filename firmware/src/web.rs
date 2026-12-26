@@ -95,7 +95,8 @@ fn wifi_state(req: Request<&mut EspHttpConnection>) -> anyhow::Result<()> {
     })?;
     let host = crate::setting(crate::settings::HOST_KEY).unwrap_or_else(|| crate::settings::DEFAULT_HOST.into());
     json_str(&mut line, &host)?;
-    line.push('}');
+    let [.., a, b] = sys::own_mac();
+    write!(line, r#","board":"{}","id":"{a:02X}:{b:02X}"}}"#, crate::board::MODEL)?;
     let head = [("Content-Type", "application/json"), ("Cache-Control", "no-store")];
     req.into_response(200, None, &head)?.write_all(line.as_bytes())?;
     Ok(())
@@ -278,6 +279,16 @@ fn log(req: Request<&mut EspHttpConnection>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Answers a reading request with the JSON that `make` gives
+pub fn give_json(req: Request<&mut EspHttpConnection>, make: impl FnOnce() -> anyhow::Result<String>) -> anyhow::Result<()> {
+    let Some(req) = read_allowed(req)? else { return Ok(()) };
+    let out = make()?;
+    let head = [("Content-Type", "application/json"), ("Cache-Control", "no-store")];
+    req.into_response(200, None, &head)?.write_all(out.as_bytes())?;
+    sys::note_stack(sys::HTTP);
+    Ok(())
+}
+
 /// `plug=<mac>`: it was put away. Stops trying to turn it off
 fn give_up(body: &str) -> Reply {
     let plug = body.strip_prefix("plug=").and_then(parse_mac).ok_or("入力内容が正しくありません")?;
@@ -347,7 +358,7 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
     json_str(&mut line, &crate::net::host())?;
     line.push_str(r#","mac":""#);
     hex(&mut line, sys::own_mac())?;
-    line.push('"');
+    write!(line, r#"","board":"{}""#, crate::board::MODEL)?;
     if let Some((lease, ip, how)) = crate::net::address() {
         write!(line, r#","ip":"{ip}","ipBy":"{}","ipAuto":"{}""#, how.name(), lease.ip)?;
     }

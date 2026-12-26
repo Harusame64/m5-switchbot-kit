@@ -19,7 +19,7 @@ const T = {
     write: 'この本体に書き込む', wrong: '本体の種類が違います', wrongText: (is, want) => `つながっているのは ${is}、選んだのは ${want} です。ページに戻って選び直してください。`,
     prepare: '準備しています', erasing: '消しています', writing: '書き込んでいます', writingText: '長くて2分ほどです。ケーブルを抜かず、このページも閉じないでください。', by: '書き込み: esptool-js（Espressif 公式）／ESP Web Tools（ESPHome）',
     starting: '本体を起動しています', done: '書き込みました', runs: '本体が動き出しました。このページは閉じて大丈夫です。', address: '画面を開く', wifi: '初めての場合は、次に Wi-Fi につなぎます。', wifiLink: 'Wi-Fi のつなぎ方',
-    next: '書き込みました。次は Wi-Fi につなぎます', nextSteps: (name, pass) => [pass ? `スマホの Wi-Fi の設定で <b>m5-switchbot-kit</b> を選び、パスワード <b>${pass}</b> を入れる` : '本体に表示されるパスワードを見る', ...(pass ? [] : ['スマホの Wi-Fi の設定で <b>m5-switchbot-kit</b> を選び、そのパスワードを入れる']), '出てきた画面で、家の Wi-Fi を入力する（出るまで少しかかることがあります）', `スマホを家の Wi-Fi に戻し、<b>http://${name}/</b> を開く${name == 'switchbot.local' ? '（2台目からは switchbot-2.local など）' : ''}`], nextNote: '終わるまで、このページを開いたままにしておくと安心です。',
+    next: '書き込みました。次は Wi-Fi につなぎます', nextSteps: (name, pass, wifi) => [pass ? `スマホの Wi-Fi の設定で <b>${wifi}</b> を選び、パスワード <b>${pass}</b> を入れる` : '本体に表示されるパスワードを見る', ...(pass ? [] : [`スマホの Wi-Fi の設定で <b>${wifi}</b> を選び、そのパスワードを入れる`]), '出てきた画面で、家の Wi-Fi を入力する（出るまで少しかかることがあります）', `スマホを家の Wi-Fi に戻し、<b>http://${name}/</b> を開く${name == 'switchbot.local' ? '（2台目からは switchbot-2.local など）' : ''}`], nextNote: '終わるまで、このページを開いたままにしておくと安心です。',
     replug: '書き込みは終わりました。本体が動き出さないときは、USB ケーブルを一度抜いて、つなぎ直してください。',
     failed: '書き込めませんでした', failedText: 'USB ケーブルをつなぎ直して、もう一度試してください。', board: 'この本体には対応していません。', load: 'ファイルを読み込めませんでした。インターネットの接続を確かめてください。', init: '本体を書き込める状態にできませんでした。ケーブルをつなぎ直して、もう一度試してください。それでもだめなとき、ATOMS3R では、つないだまま側面のボタンを約2秒、緑のランプがつくまで押してから、やり直してください。',
     close: '閉じる',
@@ -38,7 +38,7 @@ const T = {
     write: 'Install on this device', wrong: 'This is another kind of device', wrongText: (is, want) => `The connected device is an ${is}, not an ${want}. Go back and choose again.`,
     prepare: 'Getting ready', erasing: 'Erasing', writing: 'Installing', writingText: 'This takes up to 2 minutes. Leave the cable in and this page open.', by: 'Written by esptool-js (Espressif, official) in ESP Web Tools (ESPHome)',
     starting: 'Starting the device', done: 'Installed', runs: 'The device has started. You can close this page.', address: 'Open its page', wifi: 'First time? Next, set up the Wi-Fi.', wifiLink: 'How to set it up',
-    next: 'Installed. Next, set up the Wi-Fi', nextSteps: (name, pass) => [pass ? `In the Wi-Fi settings of your phone, pick <b>m5-switchbot-kit</b> and enter the password <b>${pass}</b>` : 'Look at the password that the device shows', ...(pass ? [] : ['In the Wi-Fi settings of your phone, pick <b>m5-switchbot-kit</b> and enter that password']), 'On the page that opens, enter your home Wi-Fi (it can take a moment to open)', `Go back to your home Wi-Fi with your phone and open <b>http://${name}/</b>${name == 'switchbot.local' ? ' (from the second device on: switchbot-2.local and so on)' : ''}`], nextNote: 'It is best to leave this page open until you are done.',
+    next: 'Installed. Next, set up the Wi-Fi', nextSteps: (name, pass, wifi) => [pass ? `In the Wi-Fi settings of your phone, pick <b>${wifi}</b> and enter the password <b>${pass}</b>` : 'Look at the password that the device shows', ...(pass ? [] : [`In the Wi-Fi settings of your phone, pick <b>${wifi}</b> and enter that password`]), 'On the page that opens, enter your home Wi-Fi (it can take a moment to open)', `Go back to your home Wi-Fi with your phone and open <b>http://${name}/</b>${name == 'switchbot.local' ? ' (from the second device on: switchbot-2.local and so on)' : ''}`], nextNote: 'It is best to leave this page open until you are done.',
     replug: 'The installation is finished. If the device does not start, unplug the cable and plug it in again.',
     failed: 'The installation failed', failedText: 'Unplug the cable, plug it in again and retry.', board: 'This board is not supported.', load: 'Could not load the files. Check your internet connection.', init: 'The device is not ready to be written. Unplug the cable, plug it in again and retry. If that does not help with an ATOMS3R, leave it plugged in, hold the button on its side for about 2 seconds, until the green light comes on, and retry.',
     close: 'Close',
@@ -81,7 +81,7 @@ const restart = async port => {
 };
 // Restarts it and reads what it says, for at most `most` ms. `enough` is asked after each line
 const listen = async (port, most, enough) => {
-  const is = { any: false, chip: '', kit: false, name: '', on: '', address: '', setup: '' }, start = Date.now(), text = new TextDecoder();
+  const is = { any: false, chip: '', kit: false, name: '', on: '', address: '', wifi: '', setup: '' }, start = Date.now(), text = new TextDecoder();
   const over = () => Date.now() - start > most || enough(is, Date.now() - start);
   let reader, rest = '';
   const end = setInterval(() => { if (over()) reader?.cancel().catch(() => {}) }, 100);
@@ -107,8 +107,8 @@ const listen = async (port, most, enough) => {
             m = l.match(/claiming http:\/\/([a-z0-9-]+\.local)\//);
             if (m) is.name = is.address = m[1];
             // It has no Wi-Fi yet and opens its own. The password is new each time
-            m = l.match(/setup mode: join Wi-Fi .* with password (\d{8}) /);
-            if (m) is.setup = m[1];
+            m = l.match(/setup mode: join Wi-Fi '([a-z0-9-]+)' with password (\d{8}) /);
+            if (m) [, is.wifi, is.setup] = m;
           }
         }
       } catch (e) { console.warn('reading:', e); await wait(50) } finally { reader.releaseLock() }
@@ -206,7 +206,7 @@ const install = async dev => {
     const now = await listen(port, 16000, (is, ms) => is.address || is.setup || !is.kit && ms > 8000);
     writing = false;
     // A board without LEDs and display cannot show the password itself
-    if (now.setup) await show(L.next, `<ol>${L.nextSteps(now.name || 'switchbot.local', dev == 'esp32-devkit' && now.setup).map(t => `<li>${t}</li>`).join('')}</ol><p><small>${L.nextNote}</small></p>`, { stop: L.close });
+    if (now.setup) await show(L.next, `<ol>${L.nextSteps(now.name || 'switchbot.local', dev == 'esp32-devkit' && now.setup, esc(now.wifi)).map(t => `<li>${t}</li>`).join('')}</ol><p><small>${L.nextNote}</small></p>`, { stop: L.close });
     else await show(L.done, `<p>${now.kit ? L.runs : L.replug}</p>${now.address ? `<p><a href="http://${now.address}/" target="_blank" rel="noopener">${L.address}: ${now.address}</a></p>` : `<p>${L.wifi}<br><a href="${README[lang]}" target="_blank" rel="noopener">${L.wifiLink}</a></p>`}`, { stop: L.close });
   } finally { writing = false; await port.close().catch(() => {}) }
 };

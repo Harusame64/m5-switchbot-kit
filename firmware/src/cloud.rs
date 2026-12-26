@@ -153,13 +153,15 @@ struct Link {
     failed: u32,
     /// What went wrong last, as a code. The page has the words for it
     error: Option<&'static str>,
+    /// What the server answered last (HTTP). None if there was no answer
+    code: Option<u16>,
     /// When DuckDNS was last told, and when it last accepted
     ddns_at: Option<u32>,
     ddns_ok_at: Option<u32>,
     ddns_failed: bool,
 }
 static LINK: Mutex<Link> =
-    Mutex::new(Link { ok_at: None, ok: 0, failed: 0, error: None, ddns_at: None, ddns_ok_at: None, ddns_failed: false });
+    Mutex::new(Link { ok_at: None, ok: 0, failed: 0, error: None, code: None, ddns_at: None, ddns_ok_at: None, ddns_failed: false });
 
 fn link() -> MutexGuard<'static, Link> {
     LINK.lock().unwrap_or_else(PoisonError::into_inner)
@@ -173,10 +175,12 @@ pub fn note<T>(result: &anyhow::Result<T>) {
             l.ok_at = Some(uptime_s());
             l.ok = l.ok.wrapping_add(1);
             l.error = None;
+            l.code = Some(200);
         }
         Err(e) => {
             l.failed = l.failed.wrapping_add(1);
             let text = e.to_string();
+            l.code = text.strip_prefix("HTTP ").and_then(|c| c.parse().ok());
             l.error = Some(if text.starts_with("HTTP 403") {
                 "refused"
             } else if text.contains("is not set") {
@@ -188,6 +192,11 @@ pub fn note<T>(result: &anyhow::Result<T>) {
             });
         }
     }
+}
+
+/// What the server answered to the last message (HTTP), if it did
+pub fn code() -> Option<u16> {
+    link().code
 }
 
 /// Seconds since the server last accepted, or since boot
@@ -207,6 +216,9 @@ pub fn status(out: &mut String) -> std::fmt::Result {
     }
     if let Some(e) = l.error {
         write!(out, r#","error":"{e}""#)?;
+    }
+    if let Some(c) = l.code {
+        write!(out, r#","code":{c}"#)?;
     }
     if config().ddns.is_some() {
         write!(out, r#","ddnsOk":{}"#, l.ddns_ok_at.is_some() && !l.ddns_failed)?;

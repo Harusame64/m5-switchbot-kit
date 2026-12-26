@@ -20,7 +20,7 @@ const check = (name, text) => {
 };
 
 // The scripts of one page share their names. As in `pages` in firmware/build.rs
-const apps = { kit: ['kit/base.js', 'ui_web/led.js', 'kit/app.js'], heater: ['ui_web/led.js', 'heater/app.js'] };
+const apps = { kit: ['kit/base.js', 'ui_web/led.js', 'kit/server.js', 'kit/app.js'], heater: ['ui_web/led.js', 'heater/app.js'] };
 for (const [app, scripts] of Object.entries(apps)) check(`${app} (${scripts.join(', ')})`, scripts.map(assemble).join('\n'));
 
 const pages = ['kit/page.html', 'heater/page.html', 'setup.html', 'settings.html', '../examples/fan.html'];
