@@ -1,14 +1,16 @@
 //! Tells the user's server (AWS) what the devices say and what happened, once a minute. Nothing comes back: the KIT decides.
 //! Only devices that are chosen, named or used by an automation. The others may be the neighbours'.
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::{Acquire, Relaxed, Release}};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use esp_idf_svc::http::server::EspHttpServer;
 use esp_idf_svc::http::Method;
 use kit_core::report::{self, EVERY_S, FIRST_S};
 use log::{info, warn};
-use sbl_base::{change, cloud, give_json, Reply, Setting};
+use sbl_base::{change_numbered, cloud, give_json, Reply, Setting};
+use sbl_core::Mac;
 
 /// Not the heater's: see [`cloud::Keys`]
 pub const KEYS: cloud::Keys = cloud::Keys { url: "srv", token: "srv_token", legacy: false };
@@ -27,12 +29,21 @@ const TICK: Duration = Duration::from_secs(2);
 /// Number of the last message, and of the last log entry the server has
 static SEQ: AtomicU32 = AtomicU32::new(0);
 static TOLD: AtomicU32 = AtomicU32::new(0);
-/// Somebody wants a message to be sent now. How many times that was done, how long the last one took, and what the server
-/// answered (HTTP; 0 = nothing). Kept apart from how it goes in general: a regular message may follow before anybody looks
-static TRY: AtomicBool = AtomicBool::new(false);
-static TRIES: AtomicU32 = AtomicU32::new(0);
-static TRY_MS: AtomicU32 = AtomicU32::new(0);
-static TRY_CODE: AtomicU32 = AtomicU32::new(0);
+/// Number of the last time somebody wanted a message to be sent now
+static WANTED: AtomicU32 = AtomicU32::new(0);
+/// The last message sent for that. Kept apart from how it goes in general: a regular message may follow before anybody looks
+struct Try {
+    /// It was sent after this one had been asked for, so it answers all up to it
+    number: u32,
+    ms: u32,
+    /// What the server answered (HTTP; 0 = nothing)
+    code: u16,
+}
+static TRY: Mutex<Try> = Mutex::new(Try { number: 0, ms: 0, code: 0 });
+
+fn last_try() -> MutexGuard<'static, Try> {
+    TRY.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Number of extra page handlers
 pub const HANDLERS: usize = 2;
@@ -42,15 +53,14 @@ pub fn routes(server: &mut EspHttpServer<'static>) -> anyhow::Result<()> {
     server.fn_handler("/api/message", Method::Get, |req| {
         give_json(req, || Ok(message(SEQ.load(Relaxed).wrapping_add(1), TOLD.load(Relaxed), sbl_base::uptime_s())?.0))
     })?;
-    server.fn_handler("/api/try", Method::Post, |req| change(req, try_now))?;
+    server.fn_handler("/api/try", Method::Post, |req| change_numbered(req, try_now))?;
     Ok(())
 }
 
-/// The task sends it: a page has too little stack for TLS, and must not wait for a server
-fn try_now(_: &str) -> Reply {
+/// The task sends it: a page has too little stack for TLS, and must not wait for a server. The number tells the page which result is its own
+fn try_now() -> Result<u32, &'static str> {
     cloud::url().map_err(|_| "接続先URLが未設定です")?;
-    TRY.store(true, Relaxed);
-    Ok(())
+    Ok(WANTED.fetch_add(1, Relaxed) + 1)
 }
 
 /// Ends at once if there is nowhere to send to, which gives its memory back (a change of the settings restarts us)
@@ -62,9 +72,10 @@ pub fn run() {
     loop {
         sbl_base::feed();
         let now = sbl_base::uptime_s();
-        if (TRY.load(Relaxed) || now >= next) && !sbl_base::in_setup() {
-            // Before sending: who asks from now on gets a message of their own
-            let asked = TRY.swap(false, Relaxed);
+        // Before sending: who asks from now on gets a message of their own
+        let wanted = WANTED.load(Relaxed);
+        let asked = wanted != last_try().number;
+        if (asked || now >= next) && !sbl_base::in_setup() {
             next = now + EVERY_S;
             let started = sbl_base::uptime_ms();
             let seq = SEQ.load(Relaxed).wrapping_add(1);
@@ -77,9 +88,7 @@ pub fn run() {
             }
             cloud::note(&result);
             if asked {
-                TRY_MS.store(sbl_base::uptime_ms().wrapping_sub(started), Relaxed);
-                TRY_CODE.store(cloud::code().unwrap_or(0).into(), Relaxed);
-                TRIES.fetch_add(1, Release);
+                *last_try() = Try { number: wanted, ms: sbl_base::uptime_ms().wrapping_sub(started), code: cloud::code().unwrap_or(0) };
             }
             sbl_base::heap_line("after sending");
         }
@@ -94,9 +103,13 @@ fn message(seq: u32, told: u32, now: u32) -> anyhow::Result<(String, u32)> {
     report::head(&mut out, &sbl_base::host(), now, seq)?;
     let (mut comma, mut done) = ("", Ok(()));
     out.push_str(r#","devices":["#);
-    let chosen: Vec<_> = sbl_base::chosen().map(|c| c.mac).collect();
+    // Whose log entries are told, too. One that was removed in the meantime is no longer among them
+    let mut ours: Vec<Mac> = sbl_base::chosen().map(|c| c.mac).collect();
     sbl_base::each_named(|d, name| {
-        if done.is_ok() && (name.is_some() || chosen.contains(&d.mac) || super::condition::keeps(d.mac)) {
+        if done.is_ok() && (name.is_some() || ours.contains(&d.mac) || super::condition::keeps(d.mac)) {
+            if !ours.contains(&d.mac) {
+                ours.push(d.mac);
+            }
             out.push_str(comma);
             comma = ",";
             done = report::device(&mut out, d, name, now);
@@ -109,6 +122,9 @@ fn message(seq: u32, told: u32, now: u32) -> anyhow::Result<(String, u32)> {
     sbl_base::each_event(|n, e| {
         if done.is_ok() && n > told {
             last = last.max(n);
+            if !ours.contains(&e.mac) {
+                return;
+            }
             out.push_str(comma);
             comma = ",";
             done = report::event(&mut out, e, now);
@@ -121,9 +137,8 @@ fn message(seq: u32, told: u32, now: u32) -> anyhow::Result<(String, u32)> {
 
 pub fn status(out: &mut String) -> std::fmt::Result {
     if cloud::url().is_ok() {
-        // Read first: if the number is new, so is the rest
-        let tries = TRIES.load(Acquire);
-        write!(out, r#","cloud":{{"on":true,"tries":{tries},"tryMs":{},"tryCode":{}"#, TRY_MS.load(Relaxed), TRY_CODE.load(Relaxed))?;
+        let Try { number, ms, code } = *last_try();
+        write!(out, r#","cloud":{{"on":true,"tries":{number},"tryMs":{ms},"tryCode":{code}"#)?;
         cloud::status(out)?;
         out.push('}');
     }

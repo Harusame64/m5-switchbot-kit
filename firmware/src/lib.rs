@@ -51,7 +51,7 @@ pub use choose::{allowed, bot_allowed, chosen};
 pub use sbl_core::choice::Chosen;
 pub use sbl_core::history::Why;
 pub use sys::{feed, uptime_ms, uptime_s, watch_this_task};
-pub use web::{change, change_sized, give_json, hex, Reply};
+pub use web::{change, change_numbered, change_sized, give_json, hex, Reply};
 
 /// An app on top of the base. Just functions (allocates nothing)
 pub struct App {

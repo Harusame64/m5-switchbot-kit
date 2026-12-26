@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use anyhow::{bail, ensure, Context as _};
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
+use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::Method;
+use esp_idf_svc::timer::{EspTaskTimerService, EspTimer};
 use esp_idf_svc::tls::X509;
 use log::warn;
 use sbl_core::ddns;
@@ -25,6 +27,10 @@ const DDNS_URL: &str = match option_env!("SBL_HEATER_DDNS_URL") {
     Some(u) => u,
     None => "https://www.duckdns.org/update",
 };
+
+/// From when the message is sent, the server has this long for its whole answer. Then only what is there already is still read.
+/// With the 15 seconds that a read may be waiting at that moment, this ends well before the watchdog (60 seconds) does
+const ANSWER_WITHIN: Duration = Duration::from_secs(25);
 
 /// A reply is normally about 300 bytes
 const MAX_REPLY: usize = 1024;
@@ -297,7 +303,9 @@ pub fn tell(url: &str, body: &str) -> anyhow::Result<()> {
 
 /// Sends JSON to `url` with the token, and has `read` make sense of the answer
 pub fn post<T>(url: &str, body: &str, read: impl FnOnce(&str) -> Option<T>) -> anyhow::Result<T> {
-    let mut c = request(url, body)?;
+    // Kept together: the parts of a tuple are dropped in order, but variables the other way round
+    let mut both = request(url, body)?;
+    let c = &mut both.1;
     let mut buf = [0u8; MAX_REPLY];
     let mut n = 0;
     loop {
@@ -311,9 +319,42 @@ pub fn post<T>(url: &str, body: &str, read: impl FnOnce(&str) -> Option<T>) -> a
     read(text).context("malformed reply")
 }
 
-/// Up to the 200 of the server.
+/// The time limit of a single read does not help against a server that answers bit by bit. This ends the waiting altogether
+struct Hurry {
+    _timer: EspTimer<'static>,
+}
+/// The connection that is waited for (see [`crate::sys::stop_waiting`]), or 0. One thread sends, so there is only one. It lives while
+/// it is here and this is locked
+static WAITING: Mutex<usize> = Mutex::new(0);
+
+fn waiting() -> MutexGuard<'static, usize> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Hurry {
+    fn new(c: &EspHttpConnection) -> anyhow::Result<Self> {
+        let timer = EspTaskTimerService::new()?.timer(|| {
+            let c = waiting();
+            if *c != 0 {
+                crate::sys::stop_waiting(*c);
+            }
+        })?;
+        *waiting() = c.handle() as usize;
+        let hurry = Self { _timer: timer };
+        hurry._timer.after(ANSWER_WITHIN)?;
+        Ok(hurry)
+    }
+}
+
+impl Drop for Hurry {
+    fn drop(&mut self) {
+        *waiting() = 0;
+    }
+}
+
+/// Up to the 200 of the server. The first part must be dropped first: it points at the connection.
 /// One request can take about 15 seconds per stage. Feeds the watchdog (60 seconds) at every stage
-fn request(url: &str, body: &str) -> anyhow::Result<EspHttpConnection> {
+fn request(url: &str, body: &str) -> anyhow::Result<(Hurry, EspHttpConnection)> {
     feed();
     let token = config().token.as_deref().context("the token is not set")?;
     let mut c = EspHttpConnection::new(&Configuration {
@@ -325,6 +366,7 @@ fn request(url: &str, body: &str) -> anyhow::Result<EspHttpConnection> {
     let head = [("Content-Type", "application/json"), ("X-Device-Token", token), ("Content-Length", &len)];
     c.initiate_request(Method::Post, url, &head)?;
     feed();
+    let hurry = Hurry::new(&c)?;
     c.write_all(body.as_bytes())?;
     feed();
     c.initiate_response()?;
@@ -333,5 +375,5 @@ fn request(url: &str, body: &str) -> anyhow::Result<EspHttpConnection> {
     if code != 200 {
         bail!("HTTP {code}");
     }
-    Ok(c)
+    Ok((hurry, c))
 }

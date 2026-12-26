@@ -209,7 +209,7 @@ The web page reads `/api/status` every few seconds and shows what it finds there
 | `/api/picture?on=1&i=0` | POST | 32,768 bytes, see [pictures.md](pictures.md) | ATOMS3R only |
 | `/api/picture?on=1&i=0` | GET | | A small copy: 64 x 64 dots, each two bytes as above. `X-Fix: 1` if its colors were adjusted |
 | `/api/message` | GET | | KIT only. The next message to a server of your own, also if none is set |
-| `/api/try` | POST | | KIT only. Sends that message now. In `/api/status`, `cloud.tries` then goes up, and `cloud.tryCode` is the HTTP status (0: no answer) |
+| `/api/try` | POST | | KIT only. Sends that message now, and answers with a number. It is done once `cloud.tries` in `/api/status` has reached that number; `cloud.tryCode` is the HTTP status (0: no answer) |
 | `/api/rule` | POST | see `Row::parse_form` | KIT only |
 
 `<mac>` is the Bluetooth address of a device: 12 hex digits without separators. Every POST needs the header `X-SBL: 1`.
