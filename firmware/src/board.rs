@@ -32,6 +32,11 @@ pub struct Board {
 
 /// As in the names of the files to install
 pub const NAME: &str = if cfg!(esp32s3) { "atoms3r" } else if cfg!(devkit) { "esp32-devkit" } else { "atom-matrix" };
+/// For people
+pub const MODEL: &str = if cfg!(esp32s3) { "ATOMS3R" } else if cfg!(devkit) { "ESP32" } else { "ATOM Matrix" };
+/// The device's own Wi-Fi in setup mode. Says which device it is, for those who set up several
+pub const SETUP_SSID: &str =
+    if cfg!(esp32s3) { "m5-switchbot-kit-atoms3r" } else if cfg!(devkit) { "m5-switchbot-kit-esp32" } else { "m5-switchbot-kit-matrix" };
 
 impl Board {
     /// `sensor`: the app wants to know about movements. The bus is opened only if somebody uses it; without it we go on

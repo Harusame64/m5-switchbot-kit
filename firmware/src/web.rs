@@ -95,7 +95,8 @@ fn wifi_state(req: Request<&mut EspHttpConnection>) -> anyhow::Result<()> {
     })?;
     let host = crate::setting(crate::settings::HOST_KEY).unwrap_or_else(|| crate::settings::DEFAULT_HOST.into());
     json_str(&mut line, &host)?;
-    line.push('}');
+    let [.., a, b] = sys::own_mac();
+    write!(line, r#","board":"{}","id":"{a:02X}:{b:02X}"}}"#, crate::board::MODEL)?;
     let head = [("Content-Type", "application/json"), ("Cache-Control", "no-store")];
     req.into_response(200, None, &head)?.write_all(line.as_bytes())?;
     Ok(())
@@ -155,18 +156,30 @@ pub(crate) fn read_allowed<'a, 'b>(
 
 /// A changing request whose body `f` reads itself
 pub fn change_raw(mut req: Request<&mut EspHttpConnection>, f: impl FnOnce(&mut Request<&mut EspHttpConnection>) -> Reply) -> anyhow::Result<()> {
-    let result = if req.header("X-SBL") != Some("1") {
+    let result = may_change(&req).and_then(|()| f(&mut req));
+    answer(req, result.map(|()| "ok"))
+}
+
+/// A changing request without a body, answered with the text that `f` gives
+pub fn change_told(req: Request<&mut EspHttpConnection>, f: impl FnOnce() -> Result<String, &'static str>) -> anyhow::Result<()> {
+    let result = may_change(&req).and_then(|()| f());
+    answer(req, result.as_deref().map_err(|e| *e))
+}
+
+/// Only from our own page: others cannot add the header without asking us first
+fn may_change(req: &Request<&mut EspHttpConnection>) -> Reply {
+    if req.header("X-SBL") != Some("1") {
         Err("X-SBL ヘッダーがありません")
     } else if !req.header("Host").is_some_and(host_ok) {
         Err("アドレスか ○○.local で開いてください")
     } else {
-        f(&mut req)
-    };
+        Ok(())
+    }
+}
+
+fn answer(req: Request<&mut EspHttpConnection>, result: Result<&str, &'static str>) -> anyhow::Result<()> {
     sys::note_stack(sys::HTTP);
-    let (code, text) = match result {
-        Ok(()) => (200, "ok"),
-        Err(e) => (400, e),
-    };
+    let (code, text) = result.map_or_else(|e| (400, e), |t| (200, t));
     req.into_response(code, None, &[("Content-Type", "text/plain; charset=utf-8")])?.write_all(text.as_bytes())?;
     Ok(())
 }
@@ -178,10 +191,9 @@ pub fn change_sized<const N: usize>(
 ) -> anyhow::Result<()> {
     let mut buf = [0; N];
     let mut len = 0;
-    let result = if req.header("X-SBL") != Some("1") {
-        Err("X-SBL ヘッダーがありません")
-    } else if !req.header("Host").is_some_and(host_ok) {
-        Err("アドレスか ○○.local で開いてください")
+    let allowed = may_change(&req);
+    let result = if allowed.is_err() {
+        allowed
     } else {
         loop {
             if len == buf.len() {
@@ -193,14 +205,7 @@ pub fn change_sized<const N: usize>(
             }
         }
     };
-    sys::note_stack(sys::HTTP);
-    let (code, text) = match result {
-        Ok(()) => (200, "ok"),
-        Err(e) => (400, e),
-    };
-    req.into_response(code, None, &[("Content-Type", "text/plain; charset=utf-8")])?
-        .write_all(text.as_bytes())?;
-    Ok(())
+    answer(req, result.map(|()| "ok"))
 }
 
 /// `mac=...&name=...` (the name as plain text; empty removes it)
@@ -278,6 +283,16 @@ fn log(req: Request<&mut EspHttpConnection>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Answers a reading request with the JSON that `make` gives
+pub fn give_json(req: Request<&mut EspHttpConnection>, make: impl FnOnce() -> anyhow::Result<String>) -> anyhow::Result<()> {
+    let Some(req) = read_allowed(req)? else { return Ok(()) };
+    let out = make()?;
+    let head = [("Content-Type", "application/json"), ("Cache-Control", "no-store")];
+    req.into_response(200, None, &head)?.write_all(out.as_bytes())?;
+    sys::note_stack(sys::HTTP);
+    Ok(())
+}
+
 /// `plug=<mac>`: it was put away. Stops trying to turn it off
 fn give_up(body: &str) -> Reply {
     let plug = body.strip_prefix("plug=").and_then(parse_mac).ok_or("入力内容が正しくありません")?;
@@ -347,7 +362,7 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
     json_str(&mut line, &crate::net::host())?;
     line.push_str(r#","mac":""#);
     hex(&mut line, sys::own_mac())?;
-    line.push('"');
+    write!(line, r#"","board":"{}","boot":{}"#, crate::board::MODEL, sys::boot_id())?;
     if let Some((lease, ip, how)) = crate::net::address() {
         write!(line, r#","ip":"{ip}","ipBy":"{}","ipAuto":"{}""#, how.name(), lease.ip)?;
     }

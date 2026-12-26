@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use anyhow::{bail, ensure, Context as _};
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
+use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::Method;
+use esp_idf_svc::timer::{EspTaskTimerService, EspTimer};
 use esp_idf_svc::tls::X509;
 use log::warn;
 use sbl_core::ddns;
@@ -25,6 +27,10 @@ const DDNS_URL: &str = match option_env!("SBL_HEATER_DDNS_URL") {
     Some(u) => u,
     None => "https://www.duckdns.org/update",
 };
+
+/// From when the message is sent, the server has this long for its whole answer. Then only what is there already is still read.
+/// With the 15 seconds that a read may be waiting at that moment, this ends well before the watchdog (60 seconds) does
+const ANSWER_WITHIN: Duration = Duration::from_secs(25);
 
 /// A reply is normally about 300 bytes
 const MAX_REPLY: usize = 1024;
@@ -153,13 +159,15 @@ struct Link {
     failed: u32,
     /// What went wrong last, as a code. The page has the words for it
     error: Option<&'static str>,
+    /// What the server answered last (HTTP). None if there was no answer
+    code: Option<u16>,
     /// When DuckDNS was last told, and when it last accepted
     ddns_at: Option<u32>,
     ddns_ok_at: Option<u32>,
     ddns_failed: bool,
 }
 static LINK: Mutex<Link> =
-    Mutex::new(Link { ok_at: None, ok: 0, failed: 0, error: None, ddns_at: None, ddns_ok_at: None, ddns_failed: false });
+    Mutex::new(Link { ok_at: None, ok: 0, failed: 0, error: None, code: None, ddns_at: None, ddns_ok_at: None, ddns_failed: false });
 
 fn link() -> MutexGuard<'static, Link> {
     LINK.lock().unwrap_or_else(PoisonError::into_inner)
@@ -173,10 +181,12 @@ pub fn note<T>(result: &anyhow::Result<T>) {
             l.ok_at = Some(uptime_s());
             l.ok = l.ok.wrapping_add(1);
             l.error = None;
+            l.code = Some(200);
         }
         Err(e) => {
             l.failed = l.failed.wrapping_add(1);
             let text = e.to_string();
+            l.code = text.strip_prefix("HTTP ").and_then(|c| c.parse().ok());
             l.error = Some(if text.starts_with("HTTP 403") {
                 "refused"
             } else if text.contains("is not set") {
@@ -188,6 +198,17 @@ pub fn note<T>(result: &anyhow::Result<T>) {
             });
         }
     }
+}
+
+/// What the server answered to the last message (HTTP), if it did
+pub fn code() -> Option<u16> {
+    link().code
+}
+
+/// How many regular messages there have been, whatever came of them
+pub fn sent() -> u32 {
+    let l = link();
+    l.ok.wrapping_add(l.failed)
 }
 
 /// Seconds since the server last accepted, or since boot
@@ -207,6 +228,9 @@ pub fn status(out: &mut String) -> std::fmt::Result {
     }
     if let Some(e) = l.error {
         write!(out, r#","error":"{e}""#)?;
+    }
+    if let Some(c) = l.code {
+        write!(out, r#","code":{c}"#)?;
     }
     if config().ddns.is_some() {
         write!(out, r#","ddnsOk":{}"#, l.ddns_ok_at.is_some() && !l.ddns_failed)?;
@@ -285,7 +309,9 @@ pub fn tell(url: &str, body: &str) -> anyhow::Result<()> {
 
 /// Sends JSON to `url` with the token, and has `read` make sense of the answer
 pub fn post<T>(url: &str, body: &str, read: impl FnOnce(&str) -> Option<T>) -> anyhow::Result<T> {
-    let mut c = request(url, body)?;
+    // Kept together: the parts of a tuple are dropped in order, but variables the other way round
+    let mut both = request(url, body)?;
+    let c = &mut both.1;
     let mut buf = [0u8; MAX_REPLY];
     let mut n = 0;
     loop {
@@ -299,9 +325,51 @@ pub fn post<T>(url: &str, body: &str, read: impl FnOnce(&str) -> Option<T>) -> a
     read(text).context("malformed reply")
 }
 
-/// Up to the 200 of the server.
+/// The time limit of a single read does not help against a server that answers bit by bit. This ends such waiting. (Not if it even
+/// sends a single TLS record bit by bit: those are read whole. Then the watchdog is left)
+struct Hurry;
+/// The connection that is waited for (see [`crate::sys::stop_waiting`]), or 0. One thread sends, so there is only one. It lives while
+/// it is here and this is locked
+static WAITING: Mutex<usize> = Mutex::new(0);
+/// Made once and kept: one that is dropped while it goes off would take its own code away
+static TIMER: Mutex<Option<EspTimer<'static>>> = Mutex::new(None);
+
+fn waiting() -> MutexGuard<'static, usize> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Hurry {
+    fn new(c: &EspHttpConnection) -> anyhow::Result<Self> {
+        let mut timer = TIMER.lock().unwrap_or_else(PoisonError::into_inner);
+        if timer.is_none() {
+            *timer = Some(EspTaskTimerService::new()?.timer(|| {
+                let c = waiting();
+                if *c != 0 {
+                    crate::sys::stop_waiting(*c);
+                }
+            })?);
+        }
+        *waiting() = c.handle() as usize;
+        let hurry = Self;
+        if let Some(t) = &*timer {
+            t.after(ANSWER_WITHIN)?;
+        }
+        Ok(hurry)
+    }
+}
+
+impl Drop for Hurry {
+    fn drop(&mut self) {
+        *waiting() = 0;
+        if let Some(t) = &*TIMER.lock().unwrap_or_else(PoisonError::into_inner) {
+            let _ = t.cancel();
+        }
+    }
+}
+
+/// Up to the 200 of the server. The first part must be dropped first: it points at the connection.
 /// One request can take about 15 seconds per stage. Feeds the watchdog (60 seconds) at every stage
-fn request(url: &str, body: &str) -> anyhow::Result<EspHttpConnection> {
+fn request(url: &str, body: &str) -> anyhow::Result<(Hurry, EspHttpConnection)> {
     feed();
     let token = config().token.as_deref().context("the token is not set")?;
     let mut c = EspHttpConnection::new(&Configuration {
@@ -313,6 +381,7 @@ fn request(url: &str, body: &str) -> anyhow::Result<EspHttpConnection> {
     let head = [("Content-Type", "application/json"), ("X-Device-Token", token), ("Content-Length", &len)];
     c.initiate_request(Method::Post, url, &head)?;
     feed();
+    let hurry = Hurry::new(&c)?;
     c.write_all(body.as_bytes())?;
     feed();
     c.initiate_response()?;
@@ -321,5 +390,5 @@ fn request(url: &str, body: &str) -> anyhow::Result<EspHttpConnection> {
     if code != 200 {
         bail!("HTTP {code}");
     }
-    Ok(c)
+    Ok((hurry, c))
 }

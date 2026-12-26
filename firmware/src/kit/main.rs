@@ -24,14 +24,16 @@ static APP: sbl_base::App = sbl_base::App {
     page: include_bytes!(concat!(env!("OUT_DIR"), "/kit/page.html.gz")),
     scripts: &[
         ("/base.js", include_bytes!(concat!(env!("OUT_DIR"), "/kit/base.js.gz"))),
+        ("/server.js", include_bytes!(concat!(env!("OUT_DIR"), "/kit/server.js.gz"))),
         ("/app.js", include_bytes!(concat!(env!("OUT_DIR"), "/kit/app.js.gz"))),
         ("/led.js", include_bytes!(concat!(env!("OUT_DIR"), "/kit/led.js.gz"))),
     ],
     routes: |server, store| {
         art::routes(server, store)?;
+        report::routes(server)?;
         condition::routes(server)
     },
-    handlers: condition::HANDLERS + art::HANDLERS,
+    handlers: condition::HANDLERS + report::HANDLERS + art::HANDLERS,
     task: Some(Task { run: report::run, stack: 12 * 1024 }),
     settings: &report::SETTINGS,
     idle: Some(sbl_base::Idle { every_ms: 60, paint: picture, view: Some(view) }),

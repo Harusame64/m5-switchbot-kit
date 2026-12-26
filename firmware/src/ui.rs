@@ -229,7 +229,7 @@ fn run(
             *ms += TICK_MS as u32;
             let frame = led::frame(text, *ms);
             leds.show(frame.unwrap_or_default(), *color);
-            leds.display(&if *color == BLUE { Scene::Setup(text) } else { Scene::Address(text) });
+            leds.display(&if *color == BLUE { Scene::Setup(crate::board::SETUP_SSID, text) } else { Scene::Address(text) });
             if frame.is_none() {
                 text_on = None;
             }

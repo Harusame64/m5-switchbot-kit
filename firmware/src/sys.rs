@@ -213,10 +213,22 @@ pub fn drop_link(addr: sys::ble_addr_t) {
     }
 }
 
+/// From now on this HTTP connection (an `esp_http_client_handle_t`) only reads what is there already. The caller sees to it that it lives
+pub fn stop_waiting(client: usize) {
+    // SAFETY: only sets a number, which each read looks at
+    unsafe { sys::esp_http_client_set_timeout_ms(client as _, 0) };
+}
+
 /// Truly random while the radio is running
 pub fn random() -> u32 {
     // SAFETY: only returns a value
     unsafe { sys::esp_random() }
+}
+
+/// Another number after each restart, so that a page notices one
+pub fn boot_id() -> u32 {
+    static ID: OnceLock<u32> = OnceLock::new();
+    *ID.get_or_init(random)
 }
 
 // The least spare stack each thread has ever had (bytes). Overflow means a restart, so we keep an eye on it

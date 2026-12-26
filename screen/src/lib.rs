@@ -14,7 +14,7 @@ use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::{Alignment, Baseline, Text};
 use qrcodegen_no_heap::{Mask, QrCode, QrCodeEcc, Version};
 use sbl_core::art::{Picture, MAX};
-use sbl_core::screen::{Own, Scene, SETUP_SSID};
+use sbl_core::screen::{Own, Scene};
 
 pub const SIDE: usize = 128;
 pub const BAND_LINES: usize = 16;
@@ -32,7 +32,7 @@ pub fn draw<E>(scene: &Scene, band: &mut [u8; BAND_BYTES], mut send: impl FnMut(
     let mut text = Line::default();
     // The texts are ours and fit
     let _ = match scene {
-        Scene::Setup(password) => write!(text, "WIFI:T:WPA;S:{SETUP_SSID};P:{password};;"),
+        Scene::Setup(ssid, password) => write!(text, "WIFI:T:WPA;S:{ssid};P:{password};;"),
         Scene::Address(ip) => write!(text, "http://{ip}/"),
         Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Card(_) | Scene::Own(_) | Scene::Off => Ok(()),
     };
@@ -52,10 +52,10 @@ pub fn draw<E>(scene: &Scene, band: &mut [u8; BAND_BYTES], mut send: impl FnMut(
 
 fn scene_on(to: &mut Band, scene: &Scene, qr: Option<&QrCode>) -> Result<(), Infallible> {
     match scene {
-        Scene::Setup(password) => {
+        Scene::Setup(ssid, password) => {
             to.clear(Rgb565::WHITE)?;
             code(to, qr, 8)?;
-            words(to, SETUP_SSID, 100, &ascii::FONT_6X10, Rgb565::BLACK)?;
+            words(to, ssid, 101, &ascii::FONT_5X8, Rgb565::BLACK)?;
             words(to, password, 112, &ascii::FONT_9X15_BOLD, Rgb565::BLUE)
         }
         Scene::Address(ip) => {
@@ -309,8 +309,8 @@ mod tests {
     #[test]
     fn a_phone_can_read_the_codes() {
         for password in ["12345678", "00000000", "32181383"] {
-            let s = shot("setup", Scene::Setup(password));
-            assert_eq!(read(&s), format!("WIFI:T:WPA;S:m5-switchbot-kit;P:{password};;"));
+            let s = shot("setup", Scene::Setup("m5-switchbot-kit-atoms3r", password));
+            assert_eq!(read(&s), format!("WIFI:T:WPA;S:m5-switchbot-kit-atoms3r;P:{password};;"));
         }
         // The longest and the shortest address
         for ip in ["192.168.100.200", "10.0.0.2"] {
