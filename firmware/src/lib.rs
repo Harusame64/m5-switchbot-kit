@@ -454,6 +454,7 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     // Start the side that operates plugs first, so it can turn things off even if Wi-Fi, pages or LEDs fail
     let nvs = EspDefaultNvsPartition::take()?;
     let store = Store::open(nvs.clone())?;
+    let setup = store.take_setup();
     settings::init(app, &store, &nvs);
     sys::set_zone(setting(settings::ZONE_KEY).as_deref());
     // The page that installs the kit reads this (web/install.js), to show which device it is about to write to
@@ -466,14 +467,15 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
             warn!("cannot start the app's task: {e}");
         }
     }
-    let Err(e) = rest(nvs, app);
+    let Err(e) = rest(nvs, setup, app);
     warn!("pages are unavailable: {e:#}");
     loop {
         std::thread::sleep(Duration::from_secs(60));
     }
 }
 
-fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infallible> {
+/// `setup`: the button asked for setup mode before the restart
+fn rest(nvs: EspDefaultNvsPartition, setup: bool, app: &'static App) -> anyhow::Result<Infallible> {
     let board::Board { button, held, leds, lcd, bus, modem } = board::Board::take(app.moved.is_some())?;
     let moved = app.moved.zip(bus).and_then(|(f, bus)| {
         let motion = motion::Motion::new(bus);
@@ -482,7 +484,7 @@ fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infall
     if let Err(e) = ui::start(button, leds, lcd, app.idle, app.button, moved) {
         warn!("LEDs and button are unavailable: {e:#}");
     }
-    net::run(modem, nvs, held, app)
+    net::run(modem, nvs, held || setup, app)
 }
 
 pub fn heap_line(at: &str) {

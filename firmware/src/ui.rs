@@ -96,6 +96,9 @@ const BLACK_MS: u32 = 5_000;
 const STEADY: u32 = if cfg!(devkit) { 4 } else { 1 };
 /// Held longer than this is a long press (shows the address)
 const LONG_MS: u32 = 1_000;
+/// Held for this long: setup mode, to choose another Wi-Fi. The countdown shows from `COUNT_MS` on, after the address
+const SETUP_MS: u32 = 6_000;
+const COUNT_MS: u32 = 3_000;
 
 /// Upper limit of the values sent to the LEDs (the Matrix allows up to 20 with all on; brighter gets hot)
 pub const MAX_BRIGHTNESS: u8 = sbl_core::art::MAX;
@@ -142,6 +145,9 @@ fn run(
     let mut was_down = low > 0;
     // When the press began, and whether its long press is already handled. A press held since boot (setup mode) is ignored
     let mut down_at: Option<(u32, bool)> = None;
+    // Since when it has been held without a break, from any app. Not if held since boot, nor in setup mode
+    let mut held: Option<u32> = None;
+    let mut leaving = false;
     let mut tick = 0u32;
     // When the button was last pressed or something was last shown (ms). At night the picture shows for WAKE_MS from here
     let mut woke: Option<u32> = None;
@@ -163,6 +169,12 @@ fn run(
         let released = !down && was_down;
         was_down = down;
         let ms = sys::uptime_ms();
+        held = if !down { None } else if pushed && !crate::net::in_setup() { Some(ms) } else { held };
+        let held_ms = held.map_or(0, |at| ms.wrapping_sub(at));
+        if held_ms >= SETUP_MS && !leaving {
+            leaving = true;
+            sys::restart_into_setup();
+        }
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
         let mut pressed = pushed;
         if let Some(f) = on_press {
@@ -195,7 +207,7 @@ fn run(
             if let Some(what) = what.filter(|&w| text_on.is_none() || w == Move::Shaken && !fixed()) {
                 text_on = None;
                 if what == Move::Shaken {
-                    down_at = None; // the button was pressed by the hand that shook it
+                    (down_at, held) = (None, None); // the button was pressed by the hand that shook it
                 }
                 let count = if what == Move::Shaken { &SHAKES } else { &LIFTS };
                 count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -204,7 +216,7 @@ fn run(
                 f(what);
             }
         }
-        if pushed || text_on.is_some() || dot > 0 {
+        if down || text_on.is_some() || dot > 0 {
             touched = ms;
             woke = Some(ms);
         }
@@ -221,11 +233,18 @@ fn run(
             } else if pressed || asked || s.repeat {
                 match &s.address {
                     Some(a) => text_on = Some((a.clone(), GREEN, 0)),
-                    None => dot = 1500 / TICK_MS as u32,
+                    None => dot = 4000 / TICK_MS as u32, // time to read what the display says
                 }
             }
         }
-        if let Some((text, color, ms)) = &mut text_on {
+        if leaving || held_ms >= COUNT_MS {
+            text_on = None;
+            dot = 0;
+            let text = [0, 0, 0x04, 0, 0];
+            leds.show(led::Frame { text, ..Default::default() }, BLUE);
+            let left = if leaving { 0 } else { SETUP_MS.saturating_sub(held_ms).div_ceil(1000) as u8 };
+            leds.display(&Scene::Holding(left));
+        } else if let Some((text, color, ms)) = &mut text_on {
             *ms += TICK_MS as u32;
             let frame = led::frame(text, *ms);
             leds.show(frame.unwrap_or_default(), *color);

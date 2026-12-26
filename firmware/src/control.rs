@@ -34,7 +34,9 @@ const KEY_CHOICE: &str = "choice";
 /// Keys used by the base. Apps cannot read or write them ("wifi" in net.rs too; keys starting with `s.` are settings)
 /// The Bot with a password: its MAC and `Key`
 const KEY_BOT: &str = "botkey";
-const RESERVED: [&str; 5] = [KEY_NAMES, KEY_HELD, KEY_CHOICE, KEY_BOT, "wifi"];
+/// There if the button asked for setup mode before the restart
+const SETUP_KEY: &str = "setup";
+const RESERVED: [&str; 6] = [KEY_NAMES, KEY_HELD, KEY_CHOICE, KEY_BOT, SETUP_KEY, "wifi"];
 
 fn reserved(key: &str) -> bool {
     RESERVED.contains(&key) || key.starts_with("s.")
@@ -111,6 +113,14 @@ impl Store {
     pub(crate) fn remove(&self, key: &str) -> anyhow::Result<()> {
         self.0.remove(key)?;
         Ok(())
+    }
+    /// Whether the button asked for setup mode before this start. Only once: the next start is a usual one
+    pub(crate) fn take_setup(&self) -> bool {
+        let asked = self.get_str(SETUP_KEY, &mut [0; 4]).is_some();
+        if asked {
+            self.remove(SETUP_KEY).unwrap_or_else(|e| warn!("setup mode: {e:#}"));
+        }
+        asked
     }
     fn names(&self) -> Names {
         let mut buf = [0; names::BYTES];
@@ -210,6 +220,9 @@ fn run(store: &Store, mut held: Held, app: &App) {
         let now = sys::uptime_s();
         if sys::restart_due(now) {
             warn!("restarting as requested");
+            if sys::setup_next() {
+                store.set_str(SETUP_KEY, "1").unwrap_or_else(|e| warn!("cannot go to setup mode: {e:#}"));
+            }
             std::thread::sleep(Duration::from_millis(200));
             sys::restart();
         }

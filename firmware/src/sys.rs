@@ -2,7 +2,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{c_char, c_void, CStr, CString};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use anyhow::Context as _;
@@ -178,6 +178,18 @@ static RESTART_AT: AtomicU32 = AtomicU32::new(0);
 /// Requests a restart a little later (to finish sending the page's reply). The BLE loop performs it
 pub fn restart_after(secs: u32) {
     RESTART_AT.store(uptime_s().saturating_add(secs).max(1), Ordering::Relaxed);
+}
+
+static SETUP_NEXT: AtomicBool = AtomicBool::new(false);
+
+/// Restarts into setup mode, to choose another Wi-Fi
+pub fn restart_into_setup() {
+    SETUP_NEXT.store(true, Ordering::Relaxed);
+    restart_after(0);
+}
+
+pub fn setup_next() -> bool {
+    SETUP_NEXT.load(Ordering::Relaxed)
 }
 
 pub fn restart_pending() -> bool {
