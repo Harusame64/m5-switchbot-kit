@@ -205,6 +205,12 @@ pub fn code() -> Option<u16> {
     link().code
 }
 
+/// How many regular messages there have been, whatever came of them
+pub fn sent() -> u32 {
+    let l = link();
+    l.ok.wrapping_add(l.failed)
+}
+
 /// Seconds since the server last accepted, or since boot
 pub fn silent_s() -> u32 {
     let at = link().ok_at;
@@ -319,13 +325,14 @@ pub fn post<T>(url: &str, body: &str, read: impl FnOnce(&str) -> Option<T>) -> a
     read(text).context("malformed reply")
 }
 
-/// The time limit of a single read does not help against a server that answers bit by bit. This ends the waiting altogether
-struct Hurry {
-    _timer: EspTimer<'static>,
-}
+/// The time limit of a single read does not help against a server that answers bit by bit. This ends such waiting. (Not if it even
+/// sends a single TLS record bit by bit: those are read whole. Then the watchdog is left)
+struct Hurry;
 /// The connection that is waited for (see [`crate::sys::stop_waiting`]), or 0. One thread sends, so there is only one. It lives while
 /// it is here and this is locked
 static WAITING: Mutex<usize> = Mutex::new(0);
+/// Made once and kept: one that is dropped while it goes off would take its own code away
+static TIMER: Mutex<Option<EspTimer<'static>>> = Mutex::new(None);
 
 fn waiting() -> MutexGuard<'static, usize> {
     WAITING.lock().unwrap_or_else(PoisonError::into_inner)
@@ -333,15 +340,20 @@ fn waiting() -> MutexGuard<'static, usize> {
 
 impl Hurry {
     fn new(c: &EspHttpConnection) -> anyhow::Result<Self> {
-        let timer = EspTaskTimerService::new()?.timer(|| {
-            let c = waiting();
-            if *c != 0 {
-                crate::sys::stop_waiting(*c);
-            }
-        })?;
+        let mut timer = TIMER.lock().unwrap_or_else(PoisonError::into_inner);
+        if timer.is_none() {
+            *timer = Some(EspTaskTimerService::new()?.timer(|| {
+                let c = waiting();
+                if *c != 0 {
+                    crate::sys::stop_waiting(*c);
+                }
+            })?);
+        }
         *waiting() = c.handle() as usize;
-        let hurry = Self { _timer: timer };
-        hurry._timer.after(ANSWER_WITHIN)?;
+        let hurry = Self;
+        if let Some(t) = &*timer {
+            t.after(ANSWER_WITHIN)?;
+        }
         Ok(hurry)
     }
 }
@@ -349,6 +361,9 @@ impl Hurry {
 impl Drop for Hurry {
     fn drop(&mut self) {
         *waiting() = 0;
+        if let Some(t) = &*TIMER.lock().unwrap_or_else(PoisonError::into_inner) {
+            let _ = t.cancel();
+        }
     }
 }
 

@@ -9,8 +9,8 @@ use esp_idf_svc::http::server::EspHttpServer;
 use esp_idf_svc::http::Method;
 use kit_core::report::{self, EVERY_S, FIRST_S};
 use log::{info, warn};
-use sbl_base::{change_numbered, cloud, give_json, Reply, Setting};
-use sbl_core::Mac;
+use sbl_base::{change_told, cloud, give_json, Reply, Setting};
+use sbl_core::history::{What, Why};
 
 /// Not the heater's: see [`cloud::Keys`]
 pub const KEYS: cloud::Keys = cloud::Keys { url: "srv", token: "srv_token", legacy: false };
@@ -38,8 +38,10 @@ struct Try {
     ms: u32,
     /// What the server answered (HTTP; 0 = nothing)
     code: u16,
+    /// How many messages there had been then, with this one
+    sent: u32,
 }
-static TRY: Mutex<Try> = Mutex::new(Try { number: 0, ms: 0, code: 0 });
+static TRY: Mutex<Try> = Mutex::new(Try { number: 0, ms: 0, code: 0, sent: 0 });
 
 fn last_try() -> MutexGuard<'static, Try> {
     TRY.lock().unwrap_or_else(PoisonError::into_inner)
@@ -53,14 +55,15 @@ pub fn routes(server: &mut EspHttpServer<'static>) -> anyhow::Result<()> {
     server.fn_handler("/api/message", Method::Get, |req| {
         give_json(req, || Ok(message(SEQ.load(Relaxed).wrapping_add(1), TOLD.load(Relaxed), sbl_base::uptime_s())?.0))
     })?;
-    server.fn_handler("/api/try", Method::Post, |req| change_numbered(req, try_now))?;
+    server.fn_handler("/api/try", Method::Post, |req| change_told(req, try_now))?;
     Ok(())
 }
 
-/// The task sends it: a page has too little stack for TLS, and must not wait for a server. The number tells the page which result is its own
-fn try_now() -> Result<u32, &'static str> {
+/// The task sends it: a page has too little stack for TLS, and must not wait for a server. The answer, `<boot> <number>`, tells the
+/// page which result to wait for
+fn try_now() -> Result<String, &'static str> {
     cloud::url().map_err(|_| "接続先URLが未設定です")?;
-    Ok(WANTED.fetch_add(1, Relaxed) + 1)
+    Ok(format!("{} {}", sbl_base::boot_id(), WANTED.fetch_add(1, Relaxed) + 1))
 }
 
 /// Ends at once if there is nowhere to send to, which gives its memory back (a change of the settings restarts us)
@@ -88,7 +91,8 @@ pub fn run() {
             }
             cloud::note(&result);
             if asked {
-                *last_try() = Try { number: wanted, ms: sbl_base::uptime_ms().wrapping_sub(started), code: cloud::code().unwrap_or(0) };
+                let (ms, code, sent) = (sbl_base::uptime_ms().wrapping_sub(started), cloud::code().unwrap_or(0), cloud::sent());
+                *last_try() = Try { number: wanted, ms, code, sent };
             }
             sbl_base::heap_line("after sending");
         }
@@ -103,13 +107,9 @@ fn message(seq: u32, told: u32, now: u32) -> anyhow::Result<(String, u32)> {
     report::head(&mut out, &sbl_base::host(), now, seq)?;
     let (mut comma, mut done) = ("", Ok(()));
     out.push_str(r#","devices":["#);
-    // Whose log entries are told, too. One that was removed in the meantime is no longer among them
-    let mut ours: Vec<Mac> = sbl_base::chosen().map(|c| c.mac).collect();
+    let chosen: Vec<_> = sbl_base::chosen().map(|c| c.mac).collect();
     sbl_base::each_named(|d, name| {
-        if done.is_ok() && (name.is_some() || ours.contains(&d.mac) || super::condition::keeps(d.mac)) {
-            if !ours.contains(&d.mac) {
-                ours.push(d.mac);
-            }
+        if done.is_ok() && (name.is_some() || chosen.contains(&d.mac) || super::condition::keeps(d.mac)) {
             out.push_str(comma);
             comma = ",";
             done = report::device(&mut out, d, name, now);
@@ -119,10 +119,12 @@ fn message(seq: u32, told: u32, now: u32) -> anyhow::Result<(String, u32)> {
     out.push_str(r#"],"log":["#);
     (comma, done) = ("", Ok(()));
     let mut last = told;
-    sbl_base::each_event(|n, e| {
+    sbl_base::each_event(|n, e, named| {
         if done.is_ok() && n > told {
             last = last.max(n);
-            if !ours.contains(&e.mac) {
+            // Not of a device that is no longer used, except how that ended: the server would go on to think that it is ON
+            let end = e.why == Why::Removed || e.what == What::GivenUp;
+            if !(end || named || chosen.contains(&e.mac) || super::condition::keeps(e.mac)) {
                 return;
             }
             out.push_str(comma);
@@ -137,8 +139,8 @@ fn message(seq: u32, told: u32, now: u32) -> anyhow::Result<(String, u32)> {
 
 pub fn status(out: &mut String) -> std::fmt::Result {
     if cloud::url().is_ok() {
-        let Try { number, ms, code } = *last_try();
-        write!(out, r#","cloud":{{"on":true,"tries":{number},"tryMs":{ms},"tryCode":{code}"#)?;
+        let Try { number, ms, code, sent } = *last_try();
+        write!(out, r#","cloud":{{"on":true,"tries":{number},"tryMs":{ms},"tryCode":{code},"trySent":{sent}"#)?;
         cloud::status(out)?;
         out.push('}');
     }

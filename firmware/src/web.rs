@@ -160,9 +160,9 @@ pub fn change_raw(mut req: Request<&mut EspHttpConnection>, f: impl FnOnce(&mut 
     answer(req, result.map(|()| "ok"))
 }
 
-/// A changing request without a body, answered with the number that `f` gives
-pub fn change_numbered(req: Request<&mut EspHttpConnection>, f: impl FnOnce() -> Result<u32, &'static str>) -> anyhow::Result<()> {
-    let result = may_change(&req).and_then(|()| f()).map(|n| n.to_string());
+/// A changing request without a body, answered with the text that `f` gives
+pub fn change_told(req: Request<&mut EspHttpConnection>, f: impl FnOnce() -> Result<String, &'static str>) -> anyhow::Result<()> {
+    let result = may_change(&req).and_then(|()| f());
     answer(req, result.as_deref().map_err(|e| *e))
 }
 

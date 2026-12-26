@@ -50,8 +50,8 @@ pub use sbl_core::table::Device;
 pub use choose::{allowed, bot_allowed, chosen};
 pub use sbl_core::choice::Chosen;
 pub use sbl_core::history::Why;
-pub use sys::{feed, uptime_ms, uptime_s, watch_this_task};
-pub use web::{change, change_numbered, change_sized, give_json, hex, Reply};
+pub use sys::{boot_id, feed, uptime_ms, uptime_s, watch_this_task};
+pub use web::{change, change_told, change_sized, give_json, hex, Reply};
 
 /// An app on top of the base. Just functions (allocates nothing)
 pub struct App {
@@ -381,9 +381,10 @@ pub fn each_named(mut f: impl FnMut(&Device, Option<&str>)) {
     control::with(|c| c.devices.iter().for_each(|d| f(d, c.names.get(d.mac).as_ref().map(|n| n.as_str()))));
 }
 
-/// What happened lately, the newest first, each with its number (see `History::numbered`). Holds the state of the base meanwhile, so keep `f` short
-pub fn each_event(mut f: impl FnMut(u32, &sbl_core::history::Entry)) {
-    control::with(|c| c.history.numbered().for_each(|(n, e)| f(n, e)));
+/// What happened lately, the newest first, each with its number (see `History::numbered`), and whether a person gave
+/// the device a name. Holds the state of the base meanwhile, so keep `f` short
+pub fn each_event(mut f: impl FnMut(u32, &sbl_core::history::Entry, bool)) {
+    control::with(|c| c.history.numbered().for_each(|(n, e)| f(n, e, c.names.get(e.mac).is_some())));
 }
 
 /// Name of this device on the network (without `.local`)

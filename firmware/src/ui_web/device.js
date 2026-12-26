@@ -37,4 +37,4 @@ const save=async b=>{if(!b)return toast(L.nochg);const was=items.find(i=>i.key==
 // No longer fixed: most likely the address that the router gave before. The name works too, but computers may still have the old address for it
 to=U.ip==null||U.ip==item('ip')?[]:U.ip?byip?[U.ip]:U.ip==J.ip?[]:[U.ip,name].filter(x=>x):J.ipAuto!=J.ip?[J.ipAuto,name].filter(x=>x):[];saving=1;draw(1);const ok=await send('/api/settings',b);saving=0;if(!ok)return draw(1);booting=1;draw(1);
 // Going to the address that is open already would only follow the #, and load nothing
-setTimeout(async()=>{if(!to.length&&h&&!byip)to.push(h+'.local');const at=to.length&&await there(to);if(at&&at!=location.hostname)location.host=at;else{booting=0;items=null;U={};loop()}},20000)};
+setTimeout(async()=>{if(!to.length&&h&&!byip)to.push(h+'.local');const at=to.length&&await there(to);if(at&&at!=location.hostname)location.host=at;else{booting=0;items=null;U={};await loop();draw(1)}},20000)};
