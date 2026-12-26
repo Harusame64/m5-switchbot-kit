@@ -17,6 +17,7 @@ mod choose;
 mod clock;
 pub mod cloud;
 mod control;
+mod i2c;
 mod lcd;
 mod motion;
 mod net;

@@ -11,6 +11,7 @@ pub mod choice;
 pub mod ddns;
 pub mod dns;
 pub mod history;
+pub mod i2c;
 pub mod led;
 pub mod limit;
 pub mod names;

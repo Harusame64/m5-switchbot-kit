@@ -1,0 +1,364 @@
+//! I2C by setting two lines high and low one after the other, for the few bytes we need. No hardware unit, no driver, no interrupt.
+//!
+//! With both drivers of ESP-IDF 5.5.5 the ATOM Matrix (ESP32) restarted when the bus was disturbed at a bad moment. The older one
+//! can leave an interrupt that comes without end, until the watchdog restarts the device. The newer one crashed in its interrupt
+//! handler after transfers that had failed.
+
+/// The two lines. "High" means letting go: a resistor pulls the line up unless another device holds it low
+pub trait Lines {
+    fn data(&mut self, high: bool);
+    fn clock(&mut self, high: bool);
+    fn data_is_high(&self) -> bool;
+    fn clock_is_high(&self) -> bool;
+    /// Half a clock
+    fn pause(&mut self);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// Somebody holds the clock low
+    Clock,
+    /// Somebody holds the data line low, even after being asked to go on to the end
+    Data,
+    /// No device took the byte
+    NoAnswer,
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Clock => "I2C: the clock line is stuck",
+            Self::Data => "I2C: the data line is stuck",
+            Self::NoAnswer => "I2C: no answer",
+        })
+    }
+}
+
+impl core::error::Error for Error {}
+
+/// A device may hold the clock low while it is busy. For this many pauses at most, so every call ends
+const PATIENCE: u16 = 500;
+
+/// The register first
+pub fn write(l: &mut impl Lines, device: u8, bytes: &[u8]) -> Result<(), Error> {
+    transfer(l, |l| {
+        start(l)?;
+        send(l, device << 1)?;
+        bytes.iter().try_for_each(|b| send(l, *b))
+    })
+}
+
+/// If it fails, what is in `to` means nothing
+pub fn read(l: &mut impl Lines, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
+    transfer(l, |l| {
+        start(l)?;
+        send(l, device << 1)?;
+        send(l, register)?;
+        start(l)?;
+        send(l, device << 1 | 1)?;
+        let last = to.len().wrapping_sub(1);
+        for (i, b) in to.iter_mut().enumerate() {
+            *b = receive(l, i == last)?;
+        }
+        Ok(())
+    })
+}
+
+fn transfer<L: Lines>(l: &mut L, f: impl FnOnce(&mut L) -> Result<(), Error>) -> Result<(), Error> {
+    free(l)?;
+    let done = f(l);
+    // Also after an error: the other side must not wait for the rest
+    let stopped = stop(l);
+    done.and(stopped)
+}
+
+/// A device that was interrupted while it was sending holds the data line until it has sent the rest of its byte
+fn free(l: &mut impl Lines) -> Result<(), Error> {
+    l.data(true);
+    raise(l)?;
+    for _ in 0..9 {
+        if l.data_is_high() {
+            return Ok(());
+        }
+        l.clock(false);
+        l.pause();
+        raise(l)?;
+    }
+    if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
+}
+
+/// Lets the clock go up, waits until it is up, and for half a clock more
+fn raise(l: &mut impl Lines) -> Result<(), Error> {
+    l.clock(true);
+    for _ in 0..PATIENCE {
+        let up = l.clock_is_high();
+        l.pause();
+        if up {
+            return Ok(());
+        }
+    }
+    Err(Error::Clock)
+}
+
+/// Data goes low while the clock is high. Ends with the clock low, like all below except `stop`
+fn start(l: &mut impl Lines) -> Result<(), Error> {
+    l.data(true);
+    l.pause();
+    raise(l)?;
+    l.data(false);
+    l.pause();
+    l.clock(false);
+    Ok(())
+}
+
+/// Data goes high while the clock is high. Lets both lines go in any case
+fn stop(l: &mut impl Lines) -> Result<(), Error> {
+    l.clock(false);
+    l.data(false);
+    l.pause();
+    let up = raise(l);
+    l.data(true);
+    l.pause();
+    up
+}
+
+/// One bit each way: what we send, and what is on the line (to listen, send a 1)
+fn bit(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
+    l.data(high);
+    l.pause();
+    raise(l)?;
+    let seen = l.data_is_high();
+    l.clock(false);
+    Ok(seen)
+}
+
+fn send(l: &mut impl Lines, byte: u8) -> Result<(), Error> {
+    for i in (0..8).rev() {
+        bit(l, byte >> i & 1 == 1)?;
+    }
+    if bit(l, true)? { Err(Error::NoAnswer) } else { Ok(()) }
+}
+
+fn receive(l: &mut impl Lines, last: bool) -> Result<u8, Error> {
+    let mut byte = 0;
+    for _ in 0..8 {
+        byte = byte << 1 | u8::from(bit(l, true)?);
+    }
+    // To the last byte we do not say yes, so the device lets go
+    bit(l, last)?;
+    Ok(byte)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ADDR: u8 = 0x68;
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Now {
+        Idle,
+        /// Bits so far, and how many. The first byte is the address
+        Hears { byte: u8, bits: u8, first: bool },
+        /// It says yes to a byte; then it goes on with this
+        SaysYes { sends: bool },
+        Sends { bits: u8 },
+        HearsYes,
+    }
+
+    /// A device with 256 registers, which only sees the edges on the lines
+    struct Device {
+        ours: [bool; 2], // data, clock
+        holds: bool,
+        now: Now,
+        register: u8,
+        /// The next byte that comes is the register, not a value
+        asks: bool,
+        memory: [u8; 256],
+        log: Vec<&'static str>,
+        /// Held low by something else, for this many pauses
+        stuck: [u32; 2],
+        pauses: u32,
+    }
+
+    impl Device {
+        fn new() -> Self {
+            let memory = std::array::from_fn(|i| (i as u8).wrapping_mul(37) ^ 0x5A);
+            Self { ours: [true; 2], holds: false, now: Now::Idle, register: 0, asks: false, memory, log: vec![], stuck: [0; 2], pauses: 0 }
+        }
+        fn lines(&self) -> [bool; 2] {
+            [self.ours[0] && !self.holds && self.stuck[0] == 0, self.ours[1] && self.stuck[1] == 0]
+        }
+        fn byte(&self) -> u8 {
+            self.memory[usize::from(self.register)]
+        }
+        fn change(&mut self, f: impl FnOnce(&mut Self)) {
+            let [data, clock] = self.lines();
+            f(self);
+            let [data_now, clock_now] = self.lines();
+            if clock && clock_now && data != data_now {
+                self.holds = false;
+                self.log.push(if data_now { "stop" } else { "start" });
+                self.now = if data_now { Now::Idle } else { Now::Hears { byte: 0, bits: 0, first: true } };
+            } else if !clock && clock_now {
+                match &mut self.now {
+                    Now::Hears { byte, bits, .. } => (*byte, *bits) = (*byte << 1 | u8::from(data_now), *bits + 1),
+                    Now::HearsYes if data_now => self.now = Now::Idle,
+                    _ => {}
+                }
+            } else if clock && !clock_now {
+                self.fell();
+            }
+        }
+        /// The clock went low: time to change the data line
+        fn fell(&mut self) {
+            match self.now {
+                Now::Hears { byte, bits: 8, first } => {
+                    let ours = !first || byte >> 1 == ADDR;
+                    self.now = if ours { Now::SaysYes { sends: first && byte & 1 == 1 } } else { Now::Idle };
+                    self.holds = ours;
+                    if first {
+                        self.asks = true;
+                    } else if std::mem::take(&mut self.asks) {
+                        self.register = byte;
+                    } else {
+                        self.memory[usize::from(self.register)] = byte;
+                        self.register = self.register.wrapping_add(1);
+                    }
+                }
+                Now::SaysYes { sends: false } => (self.holds, self.now) = (false, Now::Hears { byte: 0, bits: 0, first: false }),
+                Now::SaysYes { sends: true } | Now::HearsYes => {
+                    self.now = Now::Sends { bits: 1 };
+                    self.holds = self.byte() >> 7 & 1 == 0;
+                }
+                Now::Sends { bits: 8 } => {
+                    self.register = self.register.wrapping_add(1);
+                    (self.holds, self.now) = (false, Now::HearsYes);
+                }
+                Now::Sends { bits } => {
+                    self.holds = self.byte() >> (7 - bits) & 1 == 0;
+                    self.now = Now::Sends { bits: bits + 1 };
+                }
+                _ => {}
+            }
+        }
+    }
+
+    impl Lines for Device {
+        fn data(&mut self, high: bool) {
+            self.change(|d| d.ours[0] = high);
+        }
+        fn clock(&mut self, high: bool) {
+            self.change(|d| d.ours[1] = high);
+        }
+        fn data_is_high(&self) -> bool {
+            self.lines()[0]
+        }
+        fn clock_is_high(&self) -> bool {
+            self.lines()[1]
+        }
+        fn pause(&mut self) {
+            self.pauses += 1;
+            self.change(|d| d.stuck = d.stuck.map(|n| n.saturating_sub(1)));
+        }
+    }
+
+    #[test]
+    fn reads_and_writes() {
+        let mut d = Device::new();
+        let mut got = [0; 6];
+        assert_eq!(read(&mut d, ADDR, 0x3B, &mut got), Ok(()));
+        assert_eq!(got, d.memory[0x3B..0x41]);
+        assert_eq!(d.log, ["start", "start", "stop"]);
+        assert_eq!((d.lines(), d.holds), ([true; 2], false));
+
+        let before = d.memory;
+        assert_eq!(write(&mut d, ADDR, &[0x10, 0xA5, 0x00, 0xFF]), Ok(()));
+        assert_eq!(d.memory[0x10..0x13], [0xA5, 0x00, 0xFF]);
+        assert_eq!((&d.memory[..0x10], &d.memory[0x13..]), (&before[..0x10], &before[0x13..]));
+        for value in 0..=255 {
+            write(&mut d, ADDR, &[0x20, value]).unwrap();
+            let mut one = [0];
+            read(&mut d, ADDR, 0x20, &mut one).unwrap();
+            assert_eq!(one, [value]);
+        }
+    }
+
+    #[test]
+    fn nobody_there() {
+        let mut d = Device::new();
+        assert_eq!(read(&mut d, 0x30, 0, &mut [0]), Err(Error::NoAnswer));
+        assert_eq!(write(&mut d, 0x30, &[0, 0]), Err(Error::NoAnswer));
+        assert_eq!(d.log, ["start", "stop", "start", "stop"]);
+        assert_eq!(d.lines(), [true; 2]);
+    }
+
+    #[test]
+    fn a_busy_device_may_hold_the_clock() {
+        let mut d = Device::new();
+        d.stuck[1] = 100;
+        let mut got = [0; 2];
+        assert_eq!(read(&mut d, ADDR, 5, &mut got), Ok(()));
+        assert_eq!(got, d.memory[5..7]);
+    }
+
+    #[test]
+    fn a_stuck_line_ends_in_an_error_soon() {
+        for (line, error) in [(0, Error::Data), (1, Error::Clock)] {
+            let mut d = Device::new();
+            d.stuck[line] = u32::MAX;
+            assert_eq!(read(&mut d, ADDR, 0, &mut [0]), Err(error));
+            assert_eq!(write(&mut d, ADDR, &[0, 0]), Err(error));
+            assert_eq!(d.ours, [true; 2], "lets go");
+            assert!(d.pauses < 4 * u32::from(PATIENCE), "{}", d.pauses);
+        }
+    }
+
+    /// Whatever line is held low, whenever and however long: the call ends, lets go of the lines, and the next one works
+    #[test]
+    fn works_again_after_any_disturbance() {
+        let whole = {
+            let mut d = Device::new();
+            read(&mut d, ADDR, 0x3B, &mut [0; 6]).unwrap();
+            d.pauses
+        };
+        for line in 0..2 {
+            for at in 0..whole {
+                for long in [1, 2, 3, 10, 40, 700] {
+                    struct Disturbed(Device, usize, u32, u32);
+                    impl Lines for Disturbed {
+                        fn data(&mut self, high: bool) {
+                            self.0.data(high);
+                        }
+                        fn clock(&mut self, high: bool) {
+                            self.0.clock(high);
+                        }
+                        fn data_is_high(&self) -> bool {
+                            self.0.data_is_high()
+                        }
+                        fn clock_is_high(&self) -> bool {
+                            self.0.clock_is_high()
+                        }
+                        fn pause(&mut self) {
+                            self.0.pause();
+                            if self.0.pauses == self.2 {
+                                let (line, long) = (self.1, self.3);
+                                self.0.change(|d| d.stuck[line] = long);
+                            }
+                        }
+                    }
+                    let mut d = Disturbed(Device::new(), line, at, long);
+                    let _ = read(&mut d, ADDR, 0x3B, &mut [0; 6]);
+                    let mut d = d.0;
+                    assert_eq!(d.ours, [true; 2]);
+                    while d.stuck != [0; 2] {
+                        d.pause();
+                    }
+                    let mut got = [0; 6];
+                    assert_eq!(read(&mut d, ADDR, 0x3B, &mut got), Ok(()), "line {line} at {at} for {long}");
+                    assert_eq!(got, d.memory[0x3B..0x41], "line {line} at {at} for {long}");
+                }
+            }
+        }
+    }
+}
