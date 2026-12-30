@@ -477,7 +477,8 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
 fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infallible> {
     let board::Board { button, held, leds, lcd, bus, modem } = board::Board::take(app.moved.is_some())?;
     let moved = app.moved.zip(bus).and_then(|(f, bus)| {
-        let motion = motion::Motion::new(bus);
+        // Tried up to three times, as a disturbance may spoil one: without the sensor, lifting and shaking would do nothing until the next restart
+        let motion = (1..3).find_map(|_| motion::Motion::new(bus.clone()).ok()).map_or_else(|| motion::Motion::new(bus.clone()), Ok);
         motion.map(|m| (m, f)).map_err(|e| warn!("no acceleration sensor: {e:#}")).ok()
     });
     if let Err(e) = ui::start(button, leds, lcd, app.idle, app.button, moved) {

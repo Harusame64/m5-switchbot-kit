@@ -18,7 +18,7 @@ pub trait Lines {
 pub enum Error {
     /// Somebody holds the clock low
     Clock,
-    /// Somebody holds the data line low, even after being asked to go on to the end
+    /// Somebody holds the data line low: even after being asked to go on to the end, or while it was ours
     Data,
     /// No device took the byte
     NoAnswer,
@@ -48,7 +48,7 @@ pub fn write(l: &mut impl Lines, device: u8, bytes: &[u8]) -> Result<(), Error> 
     })
 }
 
-/// If it fails, what is in `to` means nothing
+/// If it fails, what is in `to` means nothing. A short disturbance while the device sends can not be seen: I2C has no checksum
 pub fn read(l: &mut impl Lines, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
     transfer(l, |l| {
         start(l)?;
@@ -105,8 +105,18 @@ fn start(l: &mut impl Lines) -> Result<(), Error> {
     l.data(true);
     l.pause();
     raise(l)?;
+    // Unless both are high it is no start: the device would take the address that follows for a value to write
+    if !l.data_is_high() {
+        return Err(Error::Data);
+    }
+    if !l.clock_is_high() {
+        return Err(Error::Clock);
+    }
     l.data(false);
     l.pause();
+    if !l.clock_is_high() {
+        return Err(Error::Clock);
+    }
     l.clock(false);
     Ok(())
 }
@@ -119,7 +129,8 @@ fn stop(l: &mut impl Lines) -> Result<(), Error> {
     let up = raise(l);
     l.data(true);
     l.pause();
-    up
+    up?;
+    if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
 }
 
 /// One bit each way: what we send, and what is on the line (to listen, send a 1)
@@ -128,13 +139,22 @@ fn bit(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
     l.pause();
     raise(l)?;
     let seen = l.data_is_high();
+    // Pulled low by somebody else, it was a clock too many, and the device is ahead of us
+    if !l.clock_is_high() {
+        return Err(Error::Clock);
+    }
     l.clock(false);
     Ok(seen)
 }
 
+/// Sends a 1 where nobody else may hold the line
+fn one(l: &mut impl Lines) -> Result<(), Error> {
+    if bit(l, true)? { Ok(()) } else { Err(Error::Data) }
+}
+
 fn send(l: &mut impl Lines, byte: u8) -> Result<(), Error> {
     for i in (0..8).rev() {
-        bit(l, byte >> i & 1 == 1)?;
+        if byte >> i & 1 == 1 { one(l)? } else { bit(l, false).map(drop)? }
     }
     if bit(l, true)? { Err(Error::NoAnswer) } else { Ok(()) }
 }
@@ -145,7 +165,7 @@ fn receive(l: &mut impl Lines, last: bool) -> Result<u8, Error> {
         byte = byte << 1 | u8::from(bit(l, true)?);
     }
     // To the last byte we do not say yes, so the device lets go
-    bit(l, last)?;
+    if last { one(l)? } else { bit(l, false).map(drop)? }
     Ok(byte)
 }
 
@@ -314,51 +334,96 @@ mod tests {
         }
     }
 
-    /// Whatever line is held low, whenever and however long: the call ends, lets go of the lines, and the next one works
-    #[test]
-    fn works_again_after_any_disturbance() {
-        let whole = {
-            let mut d = Device::new();
-            read(&mut d, ADDR, 0x3B, &mut [0; 6]).unwrap();
-            d.pauses
-        };
+    /// Holds a line low from one pause on, for a number of pauses
+    struct Disturbed {
+        d: Device,
+        line: usize,
+        at: u32,
+        long: u32,
+    }
+    impl Lines for Disturbed {
+        fn data(&mut self, high: bool) {
+            self.d.data(high);
+        }
+        fn clock(&mut self, high: bool) {
+            self.d.clock(high);
+        }
+        fn data_is_high(&self) -> bool {
+            self.d.data_is_high()
+        }
+        fn clock_is_high(&self) -> bool {
+            self.d.clock_is_high()
+        }
+        fn pause(&mut self) {
+            self.d.pause();
+            if self.d.pauses == self.at {
+                let (line, long) = (self.line, self.long);
+                self.d.change(|d| d.stuck[line] = long);
+            }
+        }
+    }
+
+    /// `f` with each line held low, from each pause on, for so long. Then `check`, with what `f` returned
+    fn disturb<T>(f: impl Fn(&mut Disturbed) -> T, check: impl Fn(&mut Disturbed, T, &str)) {
+        let new = |line, at, long| Disturbed { d: Device::new(), line, at, long };
+        let mut whole = new(0, 0, 0);
+        f(&mut whole);
         for line in 0..2 {
-            for at in 0..whole {
-                for long in [1, 2, 3, 10, 40, 700] {
-                    struct Disturbed(Device, usize, u32, u32);
-                    impl Lines for Disturbed {
-                        fn data(&mut self, high: bool) {
-                            self.0.data(high);
-                        }
-                        fn clock(&mut self, high: bool) {
-                            self.0.clock(high);
-                        }
-                        fn data_is_high(&self) -> bool {
-                            self.0.data_is_high()
-                        }
-                        fn clock_is_high(&self) -> bool {
-                            self.0.clock_is_high()
-                        }
-                        fn pause(&mut self) {
-                            self.0.pause();
-                            if self.0.pauses == self.2 {
-                                let (line, long) = (self.1, self.3);
-                                self.0.change(|d| d.stuck[line] = long);
-                            }
-                        }
-                    }
-                    let mut d = Disturbed(Device::new(), line, at, long);
-                    let _ = read(&mut d, ADDR, 0x3B, &mut [0; 6]);
-                    let mut d = d.0;
-                    assert_eq!(d.ours, [true; 2]);
-                    while d.stuck != [0; 2] {
+            for at in 1..=whole.d.pauses {
+                for long in [1, 2, 3, 10, 40, 700, 5_000] {
+                    let mut d = new(line, at, long);
+                    let result = f(&mut d);
+                    let what = format!("line {line} from {at} for {long}");
+                    assert_eq!(d.d.ours, [true; 2], "lets go: {what}");
+                    check(&mut d, result, &what);
+                    while d.d.stuck != [0; 2] {
                         d.pause();
                     }
                     let mut got = [0; 6];
-                    assert_eq!(read(&mut d, ADDR, 0x3B, &mut got), Ok(()), "line {line} at {at} for {long}");
-                    assert_eq!(got, d.memory[0x3B..0x41], "line {line} at {at} for {long}");
+                    assert_eq!(read(&mut d.d, ADDR, 0x3B, &mut got), Ok(()), "works again: {what}");
+                    assert_eq!(got, d.d.memory[0x3B..0x41], "{what}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_disturbed_read_writes_nothing_and_works_again() {
+        let before = Device::new().memory;
+        let waited = std::cell::Cell::new(0);
+        disturb(
+            |d| {
+                let mut got = [0; 6];
+                read(d, ADDR, 0x3B, &mut got).map(|()| got)
+            },
+            |d, result, what| {
+                assert_eq!(d.d.memory, before, "{what}");
+                // The clock: late, but right. The data line: held to the end, it is noticed
+                match result {
+                    Ok(got) if d.line == 1 => {
+                        assert_eq!(got, before[0x3B..0x41], "{what}");
+                        waited.set(waited.get() + 1);
+                    }
+                    Ok(_) => assert!(d.long < 700, "{what}"),
+                    Err(_) => {}
+                }
+            },
+        );
+        assert!(waited.get() > 100, "a clock that is held while it is low anyway only takes longer");
+    }
+
+    #[test]
+    fn a_disturbed_write_changes_no_other_register() {
+        let before = Device::new().memory;
+        disturb(
+            |d| write(d, ADDR, &[0x10, 0xA7, 0xFF]),
+            |d, result, what| {
+                let m = d.d.memory;
+                assert_eq!((&m[..0x10], &m[0x12..]), (&before[..0x10], &before[0x12..]), "{what}");
+                if result.is_ok() {
+                    assert_eq!(m[0x10..0x12], [0xA7, 0xFF], "{what}");
+                }
+            },
+        );
     }
 }
