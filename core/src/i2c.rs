@@ -67,7 +67,15 @@ pub fn read(l: &mut impl Lines, device: u8, register: u8, to: &mut [u8]) -> Resu
 fn transfer<L: Lines>(l: &mut L, f: impl FnOnce(&mut L) -> Result<(), Error>) -> Result<(), Error> {
     free(l)?;
     let done = f(l);
-    // Also after an error: the other side must not wait for the rest
+    if done == Err(Error::Clock) {
+        // Not ours to move: a stop would only wait as long again, and may add a 0 to what we were sending. Letting go is
+        // enough, as the next transfer begins with a start
+        l.data(true);
+        l.clock(true);
+        l.pause();
+        return done;
+    }
+    // Also after another error: the device must not wait for the rest
     let stopped = stop(l);
     done.and(stopped)
 }
