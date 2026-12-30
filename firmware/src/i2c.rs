@@ -19,6 +19,11 @@ impl I2c {
         Ok(Self(i2c::I2c::new(Pins { data, clock })))
     }
 
+    /// See `sbl_core::i2c`
+    pub fn afresh(&mut self) {
+        self.0.afresh();
+    }
+
     /// Six bytes take about half a millisecond
     pub fn read(&mut self, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
         self.0.read(device, register, to)

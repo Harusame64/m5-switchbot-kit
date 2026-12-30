@@ -85,6 +85,11 @@ fn lock(bus: &Bus) -> MutexGuard<'_, I2c> {
     bus.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Before a device is tried again: see `sbl_core::i2c`
+pub fn afresh(bus: &Bus) {
+    lock(bus).afresh();
+}
+
 pub fn read(bus: &Bus, device: u8, register: u8, to: &mut [u8]) -> anyhow::Result<()> {
     Ok(lock(bus).read(device, register, to)?)
 }

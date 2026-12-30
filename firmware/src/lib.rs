@@ -482,6 +482,7 @@ fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infall
         for _ in 0..2 {
             if motion.is_err() {
                 std::thread::sleep(Duration::from_millis(200)); // it may have understood a reset or a start, and be busy with it
+                board::afresh(&bus);
                 motion = motion::Motion::new(bus.clone());
             }
         }

@@ -55,7 +55,8 @@ mod spare {
 
 /// With none to spare, one clock is sent after so many calls that found the line low. It may be the device after all, which is ahead
 /// of us after a pulse on the clock that was too short to be seen: then it lets go. The sensor is read about 30 times a second, so
-/// this is every 3 seconds, and a line that somebody holds must be low for more than 20 to add up to a value
+/// this is every 3 seconds, and a line that somebody holds must be low for more than 20 to add up to a value. Only the value that was
+/// being written may be finished sooner, and wrong: that write has failed, so the caller does it again
 const ROUNDS: u8 = 100;
 
 pub struct I2c<L> {
@@ -69,6 +70,12 @@ pub struct I2c<L> {
 impl<L: Lines> I2c<L> {
     pub const fn new(lines: L) -> Self {
         Self { lines, spare: spare::ASKED, waited: 0 }
+    }
+
+    /// As after a restart: enough clocks at once to free any device. For a caller that tries only a few times and then sets the
+    /// device up from the start, as a line held by somebody else may cost a value at each call of this
+    pub fn afresh(&mut self) {
+        (self.spare, self.waited) = (spare::ASKED, 0);
     }
 
     /// The register first
@@ -474,7 +481,8 @@ mod tests {
     }
 
     /// `f` with each line held low, from each pause on, for so long. Then `check`, with what `f` returned
-    fn disturb<T>(f: impl Fn(&mut I2c<Disturbed>) -> T, check: impl Fn(&mut Disturbed, T, bool, &str)) {
+    /// `writes`: the registers that `f` writes
+    fn disturb<T>(writes: core::ops::Range<usize>, f: impl Fn(&mut I2c<Disturbed>) -> T, check: impl Fn(&mut Disturbed, T, bool, &str)) {
         let new = |line, at, long| I2c::new(Disturbed { d: Device::new(), line, at, long });
         let mut whole = new(0, 0, 0);
         f(&mut whole);
@@ -501,9 +509,16 @@ mod tests {
                     let again = (0..=9 * u32::from(ROUNDS)).position(|_| bus.read(ADDR, 0x3B, &mut got).is_ok());
                     assert!(again.is_some_and(|n| n == 0 || long == 0 || long == 100_000), "works again: {what}: {again:?}");
                     assert_eq!(got, bus.lines.d.memory[0x3B..0x41], "{what}");
-                    // 0x10 and 0x11 are what the test writes
                     let (now, before) = (bus.lines.d.memory, Device::new().memory);
-                    assert!((0..256).all(|i| now[i] == before[i] || i == 0x10 || i == 0x11), "nothing else written: {what}");
+                    assert!((0..256).all(|i| now[i] == before[i] || writes.contains(&i)), "nothing else written: {what}");
+                    if long == 0 {
+                        let mut bus = new(line, at, long);
+                        f(&mut bus);
+                        bus.afresh();
+                        assert_eq!(bus.read(ADDR, 0x3B, &mut got), Ok(()), "at once: {what}");
+                        let now = bus.lines.d.memory;
+                        assert!((0..256).all(|i| now[i] == before[i] || writes.contains(&i)), "nothing else written: {what}");
+                    }
                 }
             }
         }
@@ -514,6 +529,7 @@ mod tests {
         let before = Device::new().memory;
         let waited = std::cell::Cell::new(0);
         disturb(
+            0..0,
             |bus| {
                 let mut got = [0; 6];
                 bus.read(ADDR, 0x3B, &mut got).map(|()| got)
@@ -541,6 +557,7 @@ mod tests {
     fn a_disturbed_write_changes_no_other_register() {
         let before = Device::new().memory;
         disturb(
+            0x10..0x12,
             |bus| bus.write(ADDR, &[0x10, 0xA7, 0xFF]),
             |d, result, stopped, what| {
                 let m = d.d.memory;
