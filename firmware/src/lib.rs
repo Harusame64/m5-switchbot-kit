@@ -17,6 +17,7 @@ mod choose;
 mod clock;
 pub mod cloud;
 mod control;
+mod i2c;
 mod lcd;
 mod motion;
 mod net;
@@ -476,7 +477,15 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
 fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infallible> {
     let board::Board { button, held, leds, lcd, bus, modem } = board::Board::take(app.moved.is_some())?;
     let moved = app.moved.zip(bus).and_then(|(f, bus)| {
-        let motion = motion::Motion::new(bus);
+        // Tried up to three times, as a disturbance may spoil one: without the sensor, lifting and shaking would do nothing until the next restart
+        let mut motion = motion::Motion::new(bus.clone());
+        for _ in 0..2 {
+            if motion.is_err() {
+                std::thread::sleep(Duration::from_millis(200)); // it may have understood a reset or a start, and be busy with it
+                board::afresh(&bus);
+                motion = motion::Motion::new(bus.clone());
+            }
+        }
         motion.map(|m| (m, f)).map_err(|e| warn!("no acceleration sensor: {e:#}")).ok()
     });
     if let Err(e) = ui::start(button, leds, lcd, app.idle, app.button, moved) {
