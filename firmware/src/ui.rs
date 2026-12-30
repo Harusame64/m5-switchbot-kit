@@ -2,7 +2,7 @@
 //! - Blue digits (one at a time; the dots at both edges tell which one it is): the Wi-Fi password in setup mode
 //! - Pressing the button: shows the page's address once in green (a red dot if not connected).
 //!   If the app uses the button (App.button), a short press goes to the app and a long press (1 s) shows the address.
-//!   While the address shows, a press only ends it
+//!   While the address shows, a press or a shake only ends it
 //! - A display (ATOMS3R) shows the same at the same time, as words and a QR code. See `sbl_core::screen`
 //! - A display goes off after a while without a touch (setting `screen`), as the same picture for long may burn in.
 //!   Pressing, lifting or shaking brings it back. The LEDs stay on
@@ -193,7 +193,11 @@ fn run(
             crate::motion::MOST[1].store(shake.most.1, std::sync::atomic::Ordering::Relaxed);
             // An address is read with the device in the hand, so lifting means nothing then
             if let Some(what) = what.filter(|&w| text_on.is_none() || w == Move::Shaken && !fixed()) {
-                text_on = None;
+                // Like a press, a shake while the address (or the red dot in its place) shows only ends it
+                let ends = what == Move::Shaken && (text_on.is_some() || dot > 0);
+                if ends {
+                    (text_on, dot) = (None, 0);
+                }
                 if what == Move::Shaken {
                     down_at = None; // the button was pressed by the hand that shook it
                 }
@@ -201,7 +205,9 @@ fn run(
                 count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 touched = ms;
                 woke = Some(ms); // what it shows must be seen at night too
-                f(what);
+                if !ends {
+                    f(what);
+                }
             }
         }
         if pushed || text_on.is_some() || dot > 0 {

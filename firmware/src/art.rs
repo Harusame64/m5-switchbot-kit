@@ -172,11 +172,6 @@ pub fn view(ms: u32, now: fn() -> Now) -> Option<screen::Scene<'static>> {
     Some(screen::Scene::Own(Own { dots, which: which.unwrap_or(0), stamp, dim, number: NUMBER.load(Relaxed) != 0, deci_c, on, since: view.since }))
 }
 
-/// Whether a display has a picture of its own
-pub fn has_view() -> bool {
-    LOOK.load(Relaxed) != OWN
-}
-
 fn pet() -> Pet {
     Pet::from_code(PET.load(Relaxed)).unwrap_or(Pet::Cat)
 }
