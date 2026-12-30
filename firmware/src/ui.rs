@@ -2,11 +2,12 @@
 //! - Blue digits (one at a time; the dots at both edges tell which one it is): the Wi-Fi password in setup mode
 //! - Pressing the button: shows the page's address once in green (a red dot if not connected).
 //!   If the app uses the button (App.button), a short press goes to the app and a long press (1 s) shows the address.
-//!   While the address shows, a press or a shake only ends it
+//!   While the address (or the red dot) shows, a press or a shake only ends it. In setup mode they do nothing
 //! - A display (ATOMS3R) shows the same at the same time, as words and a QR code. See `sbl_core::screen`
 //! - A display goes off after a while without a touch (setting `screen`), as the same picture for long may burn in.
 //!   Pressing, lifting or shaking brings it back. The LEDs stay on
 //! - At night (setting `night`) the idle picture is off. Pressing the button shows it for 10 seconds
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -35,6 +36,10 @@ struct Shown {
     awake: bool,
 }
 static SHOWN: Mutex<Shown> = Mutex::new(Shown { password: None, address: None, repeat: false, asked: false, awake: false });
+
+/// When the last press for the app began (ms), and how often a text or the red dot has come up over the app's picture
+static PRESSED: AtomicU32 = AtomicU32::new(0);
+static COVERED: AtomicU32 = AtomicU32::new(0);
 
 /// What the LEDs were last sent (25 in GRB order). For checking (`led` in /api/status)
 static SENT: Mutex<Bytes> = Mutex::new(BLANK);
@@ -68,6 +73,15 @@ pub fn show_result(address: String) {
 /// Shows the address once, like a long press (a red dot if not connected). Shaking or pressing ends it
 pub fn show_address() {
     shown().asked = true;
+}
+/// When the press began that `App::button` is called for (ms since boot). It is called when the button is let go, and what
+/// showed at the start may be gone by then
+pub fn pressed_at() -> u32 {
+    PRESSED.load(Relaxed)
+}
+/// Changes each time the address, the red dot or the setup shows over the app's picture. What the app showed before is over
+pub fn covered() -> u32 {
+    COVERED.load(Relaxed)
 }
 /// The idle picture that is being painted must be seen at night too, for as long as this is called with every one
 pub fn stay_awake() {
@@ -163,14 +177,18 @@ fn run(
         let released = !down && was_down;
         was_down = down;
         let ms = sys::uptime_ms();
+        let covers = text_on.is_some() || dot > 0;
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
         let mut pressed = pushed;
         if let Some(f) = on_press {
             pressed = false;
-            if pushed && text_on.is_some() && !fixed() {
-                text_on = None; // this press operates nothing
+            if pushed && fixed() {
+                // The setup shows: neither ends it nor operates anything
+            } else if pushed && covers {
+                (text_on, dot) = (None, 0); // this press operates nothing
             } else if pushed {
                 down_at = Some((ms, false));
+                PRESSED.store(ms, Relaxed);
             }
             if let Some((at, long)) = &mut down_at {
                 if down && !*long && ms.wrapping_sub(*at) >= LONG_MS {
@@ -192,9 +210,9 @@ fn run(
             crate::motion::MOST[0].store(shake.most.0.into(), std::sync::atomic::Ordering::Relaxed);
             crate::motion::MOST[1].store(shake.most.1, std::sync::atomic::Ordering::Relaxed);
             // An address is read with the device in the hand, so lifting means nothing then
-            if let Some(what) = what.filter(|&w| text_on.is_none() || w == Move::Shaken && !fixed()) {
+            if let Some(what) = what.filter(|&w| !fixed() && (!covers || w == Move::Shaken)) {
                 // Like a press, a shake while the address (or the red dot in its place) shows only ends it
-                let ends = what == Move::Shaken && (text_on.is_some() || dot > 0);
+                let ends = what == Move::Shaken && covers;
                 if ends {
                     (text_on, dot) = (None, 0);
                 }
@@ -210,7 +228,8 @@ fn run(
                 }
             }
         }
-        if pushed || text_on.is_some() || dot > 0 {
+        // `released` too: what the app shows from then on must not go dark before it is over
+        if pushed || released || text_on.is_some() || dot > 0 {
             touched = ms;
             woke = Some(ms);
         }
@@ -230,6 +249,9 @@ fn run(
                     None => dot = 1500 / TICK_MS as u32,
                 }
             }
+        }
+        if !covers && (text_on.is_some() || dot > 0) {
+            COVERED.fetch_add(1, Relaxed);
         }
         if let Some((text, color, ms)) = &mut text_on {
             *ms += TICK_MS as u32;

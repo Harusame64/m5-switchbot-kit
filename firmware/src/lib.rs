@@ -43,7 +43,7 @@ use sbl_core::table::Table;
 
 pub use control::{Store, MAX_DEVICES, PLUGS};
 pub use settings::{Setting, DEFAULT_ZONE, ZONE_KEY};
-pub use ui::{show_address, stay_awake, Picture, MAX_BRIGHTNESS};
+pub use ui::{covered, pressed_at, show_address, stay_awake, Picture, MAX_BRIGHTNESS};
 pub use sbl_core::pulse::Phase;
 pub use sbl_core::screen::Scene;
 pub use sbl_core::table::Device;
