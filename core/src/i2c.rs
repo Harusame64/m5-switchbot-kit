@@ -144,7 +144,7 @@ impl<L: Lines> I2c<L> {
                 self.spare -= 1;
             }
             l.clock(false);
-            l.pause();
+            let_go(l);
             raise(l)?;
         }
         if !l.data_is_high() {
@@ -526,13 +526,25 @@ mod tests {
 
     #[test]
     fn a_disturbed_read_writes_nothing_and_works_again() {
+        disturbed_read(0x3B);
+    }
+
+    /// The value is 0, so a device that is cut off holds the line for a whole byte
+    #[test]
+    fn a_disturbed_read_of_a_zero() {
+        assert_eq!(Device::new().memory[0xD2], 0);
+        disturbed_read(0xD2);
+    }
+
+    fn disturbed_read(register: u8) {
+        let there = usize::from(register)..usize::from(register) + 6;
         let before = Device::new().memory;
         let waited = std::cell::Cell::new(0);
         disturb(
             0..0,
             |bus| {
                 let mut got = [0; 6];
-                bus.read(ADDR, 0x3B, &mut got).map(|()| got)
+                bus.read(ADDR, register, &mut got).map(|()| got)
             },
             |d, result, stopped, what| {
                 assert_eq!(d.d.memory, before, "{what}");
@@ -542,10 +554,10 @@ mod tests {
                     // A pulse too short to be seen may cost a bit of one reading
                     Ok(_) if d.long == 0 => {}
                     Ok(got) if d.line == 1 => {
-                        assert_eq!(got, before[0x3B..0x41], "{what}");
+                        assert_eq!(got, before[there.clone()], "{what}");
                         waited.set(waited.get() + 1);
                     }
-                    Ok(got) => assert!(d.long < 700 || got == before[0x3B..0x41], "{what}"),
+                    Ok(got) => assert!(d.long < 700 || got == before[there.clone()], "{what}"),
                     Err(_) => {}
                 }
             },
