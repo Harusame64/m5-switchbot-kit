@@ -1,4 +1,5 @@
-//! What the button of the device operates. Normally the main plug. Lifting the device shows it and its state.
+//! What the button of the device operates. Normally the main plug. Lifting the device shows its state on
+//! the LEDs; a display only comes back on, with its usual picture.
 //! Shaking goes on to the next one; while that shows, the button operates it. After the last one comes the address of
 //! the page. Moving alone never operates anything.
 use std::fmt::Write as _;
@@ -20,8 +21,6 @@ struct Picked {
     since: u32,
     /// The last time the device was moved or pressed (ms)
     at: u32,
-    /// Picked by shaking, and not only lifted
-    shaken: bool,
 }
 /// The mutex is held only for a moment
 static PICKED: Mutex<Option<Picked>> = Mutex::new(None);
@@ -38,23 +37,28 @@ fn picked() -> Option<Picked> {
     p.filter(|p| uptime_ms().wrapping_sub(p.at) < SHOW_MS)
 }
 
-fn pick(i: u8, shaken: bool) {
+fn pick(i: u8) {
     let at = uptime_ms();
     let since = picked().filter(|p| p.i == i).map_or(at, |p| p.since);
-    *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Picked { i, since, at, shaken });
+    *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Picked { i, since, at });
 }
 
-/// Lifting shows the main one, or keeps what is showing. Shaking goes on to the next one, and after the last one
-/// to the address
+/// Lifting keeps what is showing. If nothing is, it shows the main plug on the LEDs. Not on a display, where it would hide
+/// the usual picture, and not a Bot, which has no state to show. Shaking goes on to the next one, and after the last one
+/// to the address. The shake after that only ends the address (see the base)
 pub fn moved(what: Move) {
     let n = all().count() as u8;
     let now = picked().map(|p| p.i);
     let next = match what {
-        Move::Lifted => now.unwrap_or(0),
+        Move::Lifted => match now {
+            Some(i) => i,
+            None if cfg!(esp32s3) || all().next().is_none_or(|c| c.bot) => return,
+            None => 0,
+        },
         Move::Shaken => now.map_or(0, |i| i + 1),
     };
     if next < n {
-        pick(next, what == Move::Shaken || picked().is_some_and(|p| p.shaken));
+        pick(next);
     } else if what == Move::Shaken {
         // Nothing stays picked: the next shake starts again at the main one
         *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -66,7 +70,7 @@ pub fn button() {
     let now = picked();
     let i = now.map(|p| p.i);
     if let Some(p) = now {
-        pick(p.i, p.shaken); // keep showing it, so that a second press means the same one
+        pick(p.i); // keep showing it, so that a second press means the same one
     }
     match all().nth(i.unwrap_or(0).into()) {
         Some(Chosen { mac, bot: true }) => {
@@ -82,11 +86,6 @@ pub fn button() {
 /// The same as [`card`], for the LEDs
 pub fn picture() -> Option<Picture> {
     card().map(|c| art::card(c.bot, c.look, c.i.into(), c.of.into(), c.age))
-}
-
-/// Whether somebody is choosing what the button operates
-pub fn choosing() -> bool {
-    picked().is_some_and(|p| p.shaken)
 }
 
 /// None if nothing is picked
