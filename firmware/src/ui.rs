@@ -219,7 +219,7 @@ fn run(
                     (text_on, dot) = (None, 0);
                 }
                 if what == Move::Shaken {
-                    (down_at, short) = (None, false); // the button was pressed by the hand that shook it
+                    (down_at, short, pressed) = (None, false, false); // the button was pressed by the hand that shook it
                 }
                 let count = if what == Move::Shaken { &SHAKES } else { &LIFTS };
                 count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
