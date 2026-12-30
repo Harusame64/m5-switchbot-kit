@@ -222,8 +222,9 @@ fn run(
             // the press is for must not change
             let still = !covers && !down && !released;
             if let Some(what) = what.filter(|&w| !fixed() && !leaving && (still || w == Move::Shaken)) {
-                // Like a press, a shake while the address (or the red dot in its place) shows only ends it
-                let ends = what == Move::Shaken && covers;
+                // Like a press, a shake while the address (or the red dot in its place) or the countdown shows only ends it
+                let counts = held.is_some_and(|at| ms.wrapping_sub(at) >= COUNT_MS);
+                let ends = what == Move::Shaken && (covers || counts);
                 if ends {
                     (text_on, dot) = (None, 0);
                 }

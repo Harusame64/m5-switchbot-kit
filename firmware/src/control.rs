@@ -116,11 +116,9 @@ impl Store {
     }
     /// Whether the button asked for setup mode before this start. Only once: the next start is a usual one
     pub(crate) fn take_setup(&self) -> bool {
+        // If it can not be removed, every start would be one into setup mode
         let asked = self.get_str(SETUP_KEY, &mut [0; 4]).is_some();
-        if asked {
-            self.remove(SETUP_KEY).unwrap_or_else(|e| warn!("setup mode: {e:#}"));
-        }
-        asked
+        asked && self.remove(SETUP_KEY).inspect_err(|e| warn!("setup mode: {e:#}")).is_ok()
     }
     fn names(&self) -> Names {
         let mut buf = [0; names::BYTES];

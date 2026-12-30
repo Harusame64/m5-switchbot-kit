@@ -177,7 +177,7 @@ static RESTART_AT: AtomicU32 = AtomicU32::new(0);
 
 /// Requests a restart a little later (to finish sending the page's reply). The BLE loop performs it
 pub fn restart_after(secs: u32) {
-    RESTART_AT.store(uptime_s().saturating_add(secs).max(1), Ordering::Relaxed);
+    RESTART_AT.store(uptime_s().saturating_add(secs).max(1), Ordering::Release);
 }
 
 static SETUP_NEXT: AtomicBool = AtomicBool::new(false);
@@ -186,6 +186,7 @@ static SETUP_NEXT: AtomicBool = AtomicBool::new(false);
 pub fn restart_into_setup() {
     SETUP_NEXT.store(true, Ordering::Relaxed);
     restart_after(0);
+    crate::control::wake();
 }
 
 pub fn setup_next() -> bool {
@@ -197,7 +198,8 @@ pub fn restart_pending() -> bool {
 }
 
 pub fn restart_due(now: u32) -> bool {
-    let at = RESTART_AT.load(Ordering::Relaxed);
+    // Whoever sees the request must also see `SETUP_NEXT`
+    let at = RESTART_AT.load(Ordering::Acquire);
     at != 0 && now >= at
 }
 
