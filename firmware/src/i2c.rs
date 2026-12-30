@@ -4,7 +4,7 @@ use esp_idf_svc::hal::gpio::{AnyIOPin, InputOutput, PinDriver, Pull};
 use esp_idf_svc::sys::EspError;
 use sbl_core::i2c::{self, Error};
 
-pub struct I2c(Pins);
+pub struct I2c(i2c::I2c<Pins>);
 
 struct Pins {
     data: PinDriver<'static, InputOutput>,
@@ -16,17 +16,17 @@ impl I2c {
         let [mut data, mut clock] = [PinDriver::input_output_od(data, Pull::Up)?, PinDriver::input_output_od(clock, Pull::Up)?];
         clock.set_high()?;
         data.set_high()?;
-        Ok(Self(Pins { data, clock }))
+        Ok(Self(i2c::I2c::new(Pins { data, clock })))
     }
 
     /// Six bytes take about half a millisecond
     pub fn read(&mut self, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
-        i2c::read(&mut self.0, device, register, to)
+        self.0.read(device, register, to)
     }
 
     /// The register first
     pub fn write(&mut self, device: u8, bytes: &[u8]) -> Result<(), Error> {
-        i2c::write(&mut self.0, device, bytes)
+        self.0.write(device, bytes)
     }
 }
 

@@ -478,7 +478,13 @@ fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infall
     let board::Board { button, held, leds, lcd, bus, modem } = board::Board::take(app.moved.is_some())?;
     let moved = app.moved.zip(bus).and_then(|(f, bus)| {
         // Tried up to three times, as a disturbance may spoil one: without the sensor, lifting and shaking would do nothing until the next restart
-        let motion = (1..3).find_map(|_| motion::Motion::new(bus.clone()).ok()).map_or_else(|| motion::Motion::new(bus.clone()), Ok);
+        let mut motion = motion::Motion::new(bus.clone());
+        for _ in 0..2 {
+            if motion.is_err() {
+                std::thread::sleep(Duration::from_millis(200)); // it may have understood a reset or a start, and be busy with it
+                motion = motion::Motion::new(bus.clone());
+            }
+        }
         motion.map(|m| (m, f)).map_err(|e| warn!("no acceleration sensor: {e:#}")).ok()
     });
     if let Err(e) = ui::start(button, leds, lcd, app.idle, app.button, moved) {

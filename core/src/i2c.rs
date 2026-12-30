@@ -39,60 +39,94 @@ impl core::error::Error for Error {}
 /// A device may hold the clock low while it is busy. For this many pauses at most, so every call ends
 const PATIENCE: u16 = 500;
 
-/// The register first
-pub fn write(l: &mut impl Lines, device: u8, bytes: &[u8]) -> Result<(), Error> {
-    transfer(l, |l| {
-        start(l)?;
-        send(l, device << 1)?;
-        bytes.iter().try_for_each(|b| send(l, *b))
-    })
+/// How many clocks may still be sent to make a device let go of the data line, if the last transfer ended while...
+mod spare {
+    /// ...it was sending, or doing nothing. It takes no harm, however many there are
+    pub const ANY: u8 = u8::MAX;
+    /// ...it was listening. It holds the line only to say yes to a byte, and lets go with the next clock
+    pub const LISTENS: u8 = 1;
+    /// ...it was listening, and somebody else held the line. Each clock would be a 0 that it takes for a part of a value to write
+    pub const HELD: u8 = 0;
+    /// ...it was being asked to send, and may do so already. Too few to write a value if it is not
+    pub const ASKED: u8 = 9;
 }
 
-/// If it fails, what is in `to` means nothing. A short disturbance while the device sends can not be seen: I2C has no checksum
-pub fn read(l: &mut impl Lines, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
-    transfer(l, |l| {
-        start(l)?;
-        send(l, device << 1)?;
-        send(l, register)?;
-        start(l)?;
-        send(l, device << 1 | 1)?;
-        let last = to.len().wrapping_sub(1);
-        for (i, b) in to.iter_mut().enumerate() {
-            *b = receive(l, i == last)?;
-        }
-        Ok(())
-    })
+pub struct I2c<L> {
+    lines: L,
+    /// See [`spare`]
+    spare: u8,
 }
 
-fn transfer<L: Lines>(l: &mut L, f: impl FnOnce(&mut L) -> Result<(), Error>) -> Result<(), Error> {
-    free(l)?;
-    let done = f(l);
-    if done == Err(Error::Clock) {
-        // Not ours to move: a stop would only wait as long again, and may add a 0 to what we were sending. Letting go is
-        // enough, as the next transfer begins with a start
+impl<L: Lines> I2c<L> {
+    pub const fn new(lines: L) -> Self {
+        Self { lines, spare: spare::ANY }
+    }
+
+    /// The register first
+    pub fn write(&mut self, device: u8, bytes: &[u8]) -> Result<(), Error> {
+        self.transfer(|l, _| {
+            send(l, device << 1)?;
+            bytes.iter().try_for_each(|b| send(l, *b))
+        })
+    }
+
+    /// If it fails, what is in `to` means nothing. A short disturbance while the device sends can not be seen: I2C has no checksum
+    pub fn read(&mut self, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
+        self.transfer(|l, spare| {
+            send(l, device << 1)?;
+            send(l, register)?;
+            start(l)?;
+            *spare = spare::ASKED;
+            send(l, device << 1 | 1)?;
+            *spare = spare::ANY;
+            let last = to.len().wrapping_sub(1);
+            for (i, b) in to.iter_mut().enumerate() {
+                *b = receive(l, i == last)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn transfer(&mut self, f: impl FnOnce(&mut L, &mut u8) -> Result<(), Error>) -> Result<(), Error> {
+        self.free()?;
+        let l = &mut self.lines;
+        // Before this start went through, nothing has changed for the device
+        let done = start(l).and_then(|()| {
+            self.spare = spare::LISTENS;
+            f(l, &mut self.spare)
+        });
+        // Also if no device answered. Otherwise a line is not ours to move: a stop would not get through, and the device may take
+        // it for one more bit. Letting go is enough, as the next transfer begins with a start
+        let done = if matches!(done, Ok(()) | Err(Error::NoAnswer)) { stop(l).and(done) } else { done };
         l.data(true);
         l.clock(true);
         l.pause();
-        return done;
-    }
-    // Also after another error: the device must not wait for the rest
-    let stopped = stop(l);
-    done.and(stopped)
-}
-
-/// A device that was interrupted while it was sending holds the data line until it has sent the rest of its byte
-fn free(l: &mut impl Lines) -> Result<(), Error> {
-    l.data(true);
-    raise(l)?;
-    for _ in 0..9 {
-        if l.data_is_high() {
-            return Ok(());
+        match done {
+            Ok(()) | Err(Error::NoAnswer) => self.spare = spare::ANY,
+            Err(Error::Data) if self.spare != spare::ANY => self.spare = spare::HELD,
+            Err(_) => {}
         }
-        l.clock(false);
-        l.pause();
-        raise(l)?;
+        done
     }
-    if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
+
+    /// A device that was interrupted while it was sending holds the data line until it has sent the rest of its byte
+    fn free(&mut self) -> Result<(), Error> {
+        let l = &mut self.lines;
+        l.data(true);
+        raise(l)?;
+        for _ in 0..9 {
+            if l.data_is_high() || self.spare == 0 {
+                break;
+            }
+            if self.spare != spare::ANY {
+                self.spare -= 1;
+            }
+            l.clock(false);
+            l.pause();
+            raise(l)?;
+        }
+        if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
+    }
 }
 
 /// Lets the clock go up, waits until it is up, and for half a clock more
@@ -134,15 +168,28 @@ fn stop(l: &mut impl Lines) -> Result<(), Error> {
     l.clock(false);
     l.data(false);
     l.pause();
-    let up = raise(l);
+    let up = raise(l).and(if l.clock_is_high() { Ok(()) } else { Err(Error::Clock) });
     l.data(true);
-    l.pause();
+    // Elsewhere it has two pauses to go up. It may be slow, with only a weak resistor
+    for _ in 0..5 {
+        l.pause();
+        if l.data_is_high() {
+            break;
+        }
+    }
     up?;
     if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
 }
 
 /// One bit each way: what we send, and what is on the line (to listen, send a 1)
 fn bit(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
+    let seen = look(l, high)?;
+    l.clock(false);
+    Ok(seen)
+}
+
+/// The same, but leaves the clock high
+fn look(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
     l.data(high);
     l.pause();
     raise(l)?;
@@ -151,13 +198,17 @@ fn bit(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
     if !l.clock_is_high() {
         return Err(Error::Clock);
     }
-    l.clock(false);
     Ok(seen)
 }
 
-/// Sends a 1 where nobody else may hold the line
+/// Sends a 1 where nobody else may hold the line. If somebody does, the clock stays high
 fn one(l: &mut impl Lines) -> Result<(), Error> {
-    if bit(l, true)? { Ok(()) } else { Err(Error::Data) }
+    if look(l, true)? {
+        l.clock(false);
+        Ok(())
+    } else {
+        Err(Error::Data)
+    }
 }
 
 fn send(l: &mut impl Lines, byte: u8) -> Result<(), Error> {
@@ -272,6 +323,24 @@ mod tests {
         }
     }
 
+    impl<L: Lines> Lines for &mut L {
+        fn data(&mut self, high: bool) {
+            (**self).data(high);
+        }
+        fn clock(&mut self, high: bool) {
+            (**self).clock(high);
+        }
+        fn data_is_high(&self) -> bool {
+            (**self).data_is_high()
+        }
+        fn clock_is_high(&self) -> bool {
+            (**self).clock_is_high()
+        }
+        fn pause(&mut self) {
+            (**self).pause();
+        }
+    }
+
     impl Lines for Device {
         fn data(&mut self, high: bool) {
             self.change(|d| d.ours[0] = high);
@@ -289,6 +358,13 @@ mod tests {
             self.pauses += 1;
             self.change(|d| d.stuck = d.stuck.map(|n| n.saturating_sub(1)));
         }
+    }
+
+    fn read(d: &mut Device, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
+        I2c::new(d).read(device, register, to)
+    }
+    fn write(d: &mut Device, device: u8, bytes: &[u8]) -> Result<(), Error> {
+        I2c::new(d).write(device, bytes)
     }
 
     #[test]
@@ -372,24 +448,30 @@ mod tests {
     }
 
     /// `f` with each line held low, from each pause on, for so long. Then `check`, with what `f` returned
-    fn disturb<T>(f: impl Fn(&mut Disturbed) -> T, check: impl Fn(&mut Disturbed, T, &str)) {
-        let new = |line, at, long| Disturbed { d: Device::new(), line, at, long };
+    fn disturb<T>(f: impl Fn(&mut I2c<Disturbed>) -> T, check: impl Fn(&mut Disturbed, T, bool, &str)) {
+        let new = |line, at, long| I2c::new(Disturbed { d: Device::new(), line, at, long });
         let mut whole = new(0, 0, 0);
         f(&mut whole);
+        let whole = whole.lines;
         for line in 0..2 {
             for at in 1..=whole.d.pauses {
-                for long in [1, 2, 3, 10, 40, 700, 5_000] {
-                    let mut d = new(line, at, long);
-                    let result = f(&mut d);
+                for long in [1, 2, 3, 10, 40, 700, 100_000] {
+                    let mut bus = new(line, at, long);
+                    let result = f(&mut bus);
                     let what = format!("line {line} from {at} for {long}");
-                    assert_eq!(d.d.ours, [true; 2], "lets go: {what}");
-                    check(&mut d, result, &what);
-                    while d.d.stuck != [0; 2] {
-                        d.pause();
+                    assert_eq!(bus.lines.d.ours, [true; 2], "lets go: {what}");
+                    let stopped = bus.lines.d.log.contains(&"stop");
+                    // The caller goes on asking, and more may go wrong as long as the line is held
+                    for _ in 0..40 {
+                        let _ = bus.read(ADDR, 0x3B, &mut [0; 6]);
+                    }
+                    check(&mut bus.lines, result, stopped, &what);
+                    while bus.lines.d.stuck != [0; 2] {
+                        bus.lines.d.pause();
                     }
                     let mut got = [0; 6];
-                    assert_eq!(read(&mut d.d, ADDR, 0x3B, &mut got), Ok(()), "works again: {what}");
-                    assert_eq!(got, d.d.memory[0x3B..0x41], "{what}");
+                    assert_eq!(bus.read(ADDR, 0x3B, &mut got), Ok(()), "works again: {what}");
+                    assert_eq!(got, bus.lines.d.memory[0x3B..0x41], "{what}");
                 }
             }
         }
@@ -400,19 +482,20 @@ mod tests {
         let before = Device::new().memory;
         let waited = std::cell::Cell::new(0);
         disturb(
-            |d| {
+            |bus| {
                 let mut got = [0; 6];
-                read(d, ADDR, 0x3B, &mut got).map(|()| got)
+                bus.read(ADDR, 0x3B, &mut got).map(|()| got)
             },
-            |d, result, what| {
+            |d, result, stopped, what| {
                 assert_eq!(d.d.memory, before, "{what}");
+                assert!(result.is_err() || stopped, "{what}");
                 // The clock: late, but right. The data line: held to the end, it is noticed
                 match result {
                     Ok(got) if d.line == 1 => {
                         assert_eq!(got, before[0x3B..0x41], "{what}");
                         waited.set(waited.get() + 1);
                     }
-                    Ok(_) => assert!(d.long < 700, "{what}"),
+                    Ok(got) => assert!(d.long < 700 || got == before[0x3B..0x41], "{what}"),
                     Err(_) => {}
                 }
             },
@@ -424,10 +507,11 @@ mod tests {
     fn a_disturbed_write_changes_no_other_register() {
         let before = Device::new().memory;
         disturb(
-            |d| write(d, ADDR, &[0x10, 0xA7, 0xFF]),
-            |d, result, what| {
+            |bus| bus.write(ADDR, &[0x10, 0xA7, 0xFF]),
+            |d, result, stopped, what| {
                 let m = d.d.memory;
                 assert_eq!((&m[..0x10], &m[0x12..]), (&before[..0x10], &before[0x12..]), "{what}");
+                assert!(result.is_err() || stopped, "{what}");
                 if result.is_ok() {
                     assert_eq!(m[0x10..0x12], [0xA7, 0xFF], "{what}");
                 }
