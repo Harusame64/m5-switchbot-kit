@@ -1,6 +1,6 @@
 //! KIT: turns plugs ON and presses a Bot by temperature, humidity, sensors and time of day, as set on a page at home.
 //! BLE, plugs, Wi-Fi and pages come from the base (sbl_base). These are the automations, their page, and the button
-//! (a short press toggles the plug; lifting the device shows its state, shaking it picks another one).
+//! (a short press toggles the plug; lifting the device shows its state on the LEDs, shaking it picks another one).
 mod condition;
 mod report;
 mod target;
@@ -46,11 +46,11 @@ fn picture(ms: u32) -> sbl_base::Picture {
     target::picture().unwrap_or_else(|| art::paint(art::chosen().unwrap_or(sbl_core::art::Art::Face), ms, condition::now))
 }
 
-/// On a display. The views show the main plug by themselves. What was picked by shaking, and a Bot, get a card
+/// On a display. What was picked by shaking gets a card
 fn view(ms: u32) -> Option<Scene<'static>> {
     match target::card() {
-        Some(card) if !art::has_view() || card.bot || target::choosing() => Some(Scene::Card(card)),
-        _ => art::view(ms, condition::now),
+        Some(card) => Some(Scene::Card(card)),
+        None => art::view(ms, condition::now),
     }
 }
 
