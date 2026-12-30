@@ -45,21 +45,30 @@ mod spare {
     pub const ANY: u8 = u8::MAX;
     /// ...it was listening. It holds the line only to say yes to a byte, and lets go with the next clock
     pub const LISTENS: u8 = 1;
-    /// ...it was listening, and somebody else held the line. Each clock would be a 0 that it takes for a part of a value to write
+    /// ...it was listening, and the line was low against our will. Most likely somebody else holds it, and each clock would be a 0
+    /// that the device takes for a part of a value to write
     pub const HELD: u8 = 0;
-    /// ...it was being asked to send, and may do so already. Too few to write a value if it is not
+    /// ...it was being asked to send, and may do so already. Also after a restart of ours, when nobody knows. Enough to free a
+    /// device that sends, and at most one value for one that listens
     pub const ASKED: u8 = 9;
 }
+
+/// With none to spare, one clock is sent after so many calls that found the line low. It may be the device after all, which is ahead
+/// of us after a pulse on the clock that was too short to be seen: then it lets go. The sensor is read about 30 times a second, so
+/// this is every 3 seconds, and a line that somebody holds must be low for more than 20 to add up to a value
+const ROUNDS: u8 = 100;
 
 pub struct I2c<L> {
     lines: L,
     /// See [`spare`]
     spare: u8,
+    /// Calls that found the line low with none to spare
+    waited: u8,
 }
 
 impl<L: Lines> I2c<L> {
     pub const fn new(lines: L) -> Self {
-        Self { lines, spare: spare::ANY }
+        Self { lines, spare: spare::ASKED, waited: 0 }
     }
 
     /// The register first
@@ -70,7 +79,7 @@ impl<L: Lines> I2c<L> {
         })
     }
 
-    /// If it fails, what is in `to` means nothing. A short disturbance while the device sends can not be seen: I2C has no checksum
+    /// If it fails, what is in `to` means nothing. A short disturbance may go unseen and spoil one reading: I2C has no checksum
     pub fn read(&mut self, device: u8, register: u8, to: &mut [u8]) -> Result<(), Error> {
         self.transfer(|l, spare| {
             send(l, device << 1)?;
@@ -114,6 +123,12 @@ impl<L: Lines> I2c<L> {
         let l = &mut self.lines;
         l.data(true);
         raise(l)?;
+        if self.spare == 0 && !l.data_is_high() {
+            self.waited += 1;
+            if self.waited >= ROUNDS {
+                (self.waited, self.spare) = (0, 1);
+            }
+        }
         for _ in 0..9 {
             if l.data_is_high() || self.spare == 0 {
                 break;
@@ -125,7 +140,11 @@ impl<L: Lines> I2c<L> {
             l.pause();
             raise(l)?;
         }
-        if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
+        if !l.data_is_high() {
+            return Err(Error::Data);
+        }
+        self.waited = 0;
+        Ok(())
     }
 }
 
@@ -142,10 +161,20 @@ fn raise(l: &mut impl Lines) -> Result<(), Error> {
     Err(Error::Clock)
 }
 
+/// Lets the data line go up, before the clock does: a device may let go late, and a weak resistor is slow. At least one pause
+fn let_go(l: &mut impl Lines) {
+    l.data(true);
+    for _ in 0..5 {
+        l.pause();
+        if l.data_is_high() {
+            break;
+        }
+    }
+}
+
 /// Data goes low while the clock is high. Ends with the clock low, like all below except `stop`
 fn start(l: &mut impl Lines) -> Result<(), Error> {
-    l.data(true);
-    l.pause();
+    let_go(l);
     raise(l)?;
     // Unless both are high it is no start: the device would take the address that follows for a value to write
     if !l.data_is_high() {
@@ -169,29 +198,22 @@ fn stop(l: &mut impl Lines) -> Result<(), Error> {
     l.data(false);
     l.pause();
     let up = raise(l).and(if l.clock_is_high() { Ok(()) } else { Err(Error::Clock) });
-    l.data(true);
-    // Elsewhere it has two pauses to go up. It may be slow, with only a weak resistor
-    for _ in 0..5 {
-        l.pause();
-        if l.data_is_high() {
-            break;
-        }
-    }
+    let_go(l);
     up?;
     if l.data_is_high() { Ok(()) } else { Err(Error::Data) }
 }
 
 /// One bit each way: what we send, and what is on the line (to listen, send a 1)
 fn bit(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
-    let seen = look(l, high)?;
+    l.data(high);
+    l.pause();
+    let seen = look(l)?;
     l.clock(false);
     Ok(seen)
 }
 
-/// The same, but leaves the clock high
-fn look(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
-    l.data(high);
-    l.pause();
+/// What is on the data line. Leaves the clock high
+fn look(l: &mut impl Lines) -> Result<bool, Error> {
     raise(l)?;
     let seen = l.data_is_high();
     // Pulled low by somebody else, it was a clock too many, and the device is ahead of us
@@ -203,7 +225,8 @@ fn look(l: &mut impl Lines, high: bool) -> Result<bool, Error> {
 
 /// Sends a 1 where nobody else may hold the line. If somebody does, the clock stays high
 fn one(l: &mut impl Lines) -> Result<(), Error> {
-    if look(l, true)? {
+    let_go(l);
+    if look(l)? {
         l.clock(false);
         Ok(())
     } else {
@@ -442,7 +465,10 @@ mod tests {
             self.d.pause();
             if self.d.pauses == self.at {
                 let (line, long) = (self.line, self.long);
-                self.d.change(|d| d.stuck[line] = long);
+                self.d.change(|d| d.stuck[line] = long.max(1));
+                if long == 0 {
+                    self.d.change(|d| d.stuck[line] = 0); // over before anybody looks
+                }
             }
         }
     }
@@ -455,14 +481,15 @@ mod tests {
         let whole = whole.lines;
         for line in 0..2 {
             for at in 1..=whole.d.pauses {
-                for long in [1, 2, 3, 10, 40, 700, 100_000] {
+                for long in [0, 1, 2, 3, 10, 40, 700, 100_000] {
                     let mut bus = new(line, at, long);
                     let result = f(&mut bus);
                     let what = format!("line {line} from {at} for {long}");
                     assert_eq!(bus.lines.d.ours, [true; 2], "lets go: {what}");
                     let stopped = bus.lines.d.log.contains(&"stop");
                     // The caller goes on asking, and more may go wrong as long as the line is held
-                    for _ in 0..40 {
+                    // For 20 seconds, if it is the data line and held for good
+                    for _ in 0..if line == 0 && long == 100_000 { 6 * u32::from(ROUNDS) } else { 40 } {
                         let _ = bus.read(ADDR, 0x3B, &mut [0; 6]);
                     }
                     check(&mut bus.lines, result, stopped, &what);
@@ -470,8 +497,13 @@ mod tests {
                         bus.lines.d.pause();
                     }
                     let mut got = [0; 6];
-                    assert_eq!(bus.read(ADDR, 0x3B, &mut got), Ok(()), "works again: {what}");
+                    // At once, or after some rounds if the device is out of step or the line was held for many of them
+                    let again = (0..=9 * u32::from(ROUNDS)).position(|_| bus.read(ADDR, 0x3B, &mut got).is_ok());
+                    assert!(again.is_some_and(|n| n == 0 || long == 0 || long == 100_000), "works again: {what}: {again:?}");
                     assert_eq!(got, bus.lines.d.memory[0x3B..0x41], "{what}");
+                    // 0x10 and 0x11 are what the test writes
+                    let (now, before) = (bus.lines.d.memory, Device::new().memory);
+                    assert!((0..256).all(|i| now[i] == before[i] || i == 0x10 || i == 0x11), "nothing else written: {what}");
                 }
             }
         }
@@ -491,6 +523,8 @@ mod tests {
                 assert!(result.is_err() || stopped, "{what}");
                 // The clock: late, but right. The data line: held to the end, it is noticed
                 match result {
+                    // A pulse too short to be seen may cost a bit of one reading
+                    Ok(_) if d.long == 0 => {}
                     Ok(got) if d.line == 1 => {
                         assert_eq!(got, before[0x3B..0x41], "{what}");
                         waited.set(waited.get() + 1);
