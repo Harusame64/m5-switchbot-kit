@@ -125,7 +125,8 @@ pub fn run(modem: Modem<'static>, nvs: EspDefaultNvsPartition, ask_setup: bool, 
     let wifi = BlockingWifi::wrap(wifi, events)?;
     match saved {
         Some(client) if !ask_setup => station(wifi, nvs, client, app),
-        saved => setup_mode(wifi, &nvs, saved.is_some()),
+        // If it cannot start, the button must go on working
+        saved => setup_mode(wifi, &nvs, saved.is_some()).inspect_err(|_| IN_SETUP.store(false, Ordering::Relaxed)),
     }
 }
 
