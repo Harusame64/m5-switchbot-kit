@@ -185,8 +185,9 @@ fn run(
         was_down = down;
         let ms = sys::uptime_ms();
         let covers = text_on.is_some() || dot > 0;
-        // Setup mode may begin just after the press
-        held = if !down || crate::net::in_setup() { None } else if pushed { Some(ms) } else { held };
+        let counts = held.is_some_and(|at| ms.wrapping_sub(at) >= COUNT_MS);
+        // Setup mode may begin just after the press. With devkit a serial monitor may hold the button down for as long as it is open
+        held = if !down || cfg!(devkit) || crate::net::in_setup() { None } else if pushed { Some(ms) } else { held };
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
         // In setup mode a press does nothing
         let mut pressed = pushed && !fixed() && !leaving;
@@ -202,10 +203,11 @@ fn run(
             }
             pressed = false;
             if let Some((at, long)) = &mut down_at {
-                if down && !*long && ms.wrapping_sub(*at) >= LONG_MS {
+                if !*long && ms.wrapping_sub(*at) >= LONG_MS {
                     *long = true;
-                    pressed = true;
-                } else if released {
+                    pressed = !fixed();
+                }
+                if released {
                     short = !*long && !fixed();
                     down_at = None;
                 }
@@ -223,7 +225,6 @@ fn run(
             let still = !covers && !down && !released;
             if let Some(what) = what.filter(|&w| !fixed() && !leaving && (still || w == Move::Shaken)) {
                 // Like a press, a shake while the address (or the red dot in its place) or the countdown shows only ends it
-                let counts = held.is_some_and(|at| ms.wrapping_sub(at) >= COUNT_MS);
                 let ends = what == Move::Shaken && (covers || counts);
                 if ends {
                     (text_on, dot) = (None, 0);

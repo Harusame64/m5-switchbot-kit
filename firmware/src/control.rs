@@ -218,15 +218,11 @@ fn run(store: &Store, mut held: Held, app: &App) {
         let now = sys::uptime_s();
         if sys::restart_due(now) {
             warn!("restarting as requested");
-            if sys::setup_next() {
-                store.set_str(SETUP_KEY, "1").unwrap_or_else(|e| warn!("cannot go to setup mode: {e:#}"));
-            }
-            std::thread::sleep(Duration::from_millis(200));
-            sys::restart();
+            restart(store);
         }
         if now >= next_check {
             next_check = now + restart::CHECK_EVERY_S;
-            check_restart(&mut watch, now, clear);
+            check_restart(store, &mut watch, now, clear);
         }
         let mut scan = BLEScan::new();
         // The radio is shared with Wi-Fi, so receive for 60 ms out of every 100 ms
@@ -280,7 +276,7 @@ fn run(store: &Store, mut held: Held, app: &App) {
 /// Precautionary restart. A plug that was ON is turned off first thing after the restart
 /// `clear`: nothing to turn off is stored. If we restarted with an old list, we would turn off a plug that a person
 /// has turned on since
-fn check_restart(watch: &mut restart::Watch, now: u32, clear: bool) {
+fn check_restart(store: &Store, watch: &mut restart::Watch, now: u32, clear: bool) {
     let h = sys::heap();
     let free = u32::try_from(h.free).unwrap_or(u32::MAX);
     let largest = u32::try_from(h.largest).unwrap_or(u32::MAX);
@@ -290,9 +286,17 @@ fn check_restart(watch: &mut restart::Watch, now: u32, clear: bool) {
     let idle = clear && with(|c| c.pulses.is_idle() && c.presser.is_idle()).unwrap_or(true);
     if let Some(why) = watch.check(now, free, largest, minute, idle) {
         warn!("restarting ({}): up {now} s, free {free}, largest {largest}", why.name());
-        std::thread::sleep(Duration::from_millis(200)); // let the log drain
-        sys::restart();
+        restart(store);
     }
+}
+
+fn restart(store: &Store) -> ! {
+    std::thread::sleep(Duration::from_millis(200)); // let the log drain
+    // Last, as the button may ask for it until now, whatever the restart is for
+    if sys::setup_next() {
+        store.set_str(SETUP_KEY, "1").unwrap_or_else(|e| warn!("cannot go to setup mode: {e:#}"));
+    }
+    sys::restart()
 }
 
 /// Asks for one press of a Bot. The Err text is shown on the page
