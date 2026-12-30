@@ -195,7 +195,7 @@ fn run(
                     *long = true;
                     pressed = true;
                 } else if released {
-                    if !*long {
+                    if !*long && !fixed() {
                         f();
                     }
                     down_at = None;

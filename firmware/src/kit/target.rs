@@ -25,6 +25,8 @@ struct Picked {
     at: u32,
     /// See [`sbl_base::covered`]
     covered: u32,
+    /// Only lifted so far: a shake starts with the first one, as it does if nothing shows
+    lifted: bool,
 }
 /// The mutex is held only for a moment
 static PICKED: Mutex<Option<Picked>> = Mutex::new(None);
@@ -36,53 +38,72 @@ fn all() -> impl Iterator<Item = Chosen> {
     main.map(|mac| Chosen { mac, bot: false }).into_iter().chain(rest)
 }
 
-/// What showed at `now` (ms), and its place in the order. Over once the address has shown, or if it was removed on the page
-fn picked(now: u32) -> Option<(Picked, usize)> {
+/// What showed at `now` (ms). Over once the address has shown
+fn showed(now: u32) -> Option<Picked> {
     let p = (*PICKED.lock().unwrap_or_else(PoisonError::into_inner))?;
     // A press is short, so it may have been moved up to a second or so after `now`. Longer ago than that is long over: the
     // clock wraps around
     let shows = (-2_000..SHOW_MS as i32).contains(&(now.wrapping_sub(p.at) as i32));
-    if !shows || p.covered != sbl_base::covered() {
-        return None;
-    }
-    Some((p, all().position(|c| c.mac == p.mac)?))
+    (shows && p.covered == sbl_base::covered()).then_some(p)
 }
 
-fn pick(mac: Mac) {
+/// What shows now, and its place in the order. None too if it was removed on the page
+fn picked() -> Option<(Picked, usize, Chosen)> {
+    let p = showed(uptime_ms())?;
+    all().enumerate().find(|(_, c)| c.mac == p.mac).map(|(i, c)| (p, i, c))
+}
+
+fn put(p: Option<Picked>) {
+    *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = p;
+}
+
+fn pick(mac: Mac, lifted: bool) {
     let at = uptime_ms();
-    let since = picked(at).filter(|(p, _)| p.mac == mac).map_or(at, |(p, _)| p.since);
-    *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Picked { mac, since, at, covered: sbl_base::covered() });
+    put(Some(Picked { mac, since: at, at, covered: sbl_base::covered(), lifted }));
+}
+
+/// Shows it for as long again
+fn keep(p: Picked) {
+    put(Some(Picked { at: uptime_ms(), covered: sbl_base::covered(), ..p }));
 }
 
 /// Lifting keeps what is showing. If nothing is, it shows the main plug on the LEDs. Not on a display, where it would hide
-/// the usual picture, and not a Bot, which has no state to show. Shaking goes on to the next one, and after the last one
-/// to the address. The shake after that only ends the address (see the base)
+/// the usual picture, and not a Bot, which has no state to show. Shaking starts with the first one, goes on to the next
+/// one, and after the last one to the address. The shake after that only ends the address (see the base)
 pub fn moved(what: Move) {
-    let now = picked(uptime_ms()).map(|(_, i)| i);
-    let next = match what {
-        Move::Lifted => match now {
-            Some(i) => i,
-            None if cfg!(esp32s3) || all().next().is_none_or(|c| c.bot) => return,
-            None => 0,
-        },
-        Move::Shaken => now.map_or(0, |i| i + 1),
-    };
+    let now = picked();
+    if what == Move::Lifted {
+        if let Some((p, ..)) = now {
+            keep(p);
+        } else if let Some(c) = all().next().filter(|c| !cfg!(esp32s3) && !c.bot) {
+            pick(c.mac, true);
+        }
+        return;
+    }
+    let next = now.filter(|(p, ..)| !p.lifted).map_or(0, |(_, i, _)| i + 1);
     if let Some(c) = all().nth(next) {
-        pick(c.mac);
-    } else if what == Move::Shaken {
+        pick(c.mac, false);
+    } else {
         // Nothing stays picked: the next shake starts again at the main one
-        *PICKED.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        put(None);
         sbl_base::show_address();
     }
 }
 
 /// Operates what showed when the press began: it may have gone by the time the button is let go
 pub fn button() {
-    let now = picked(sbl_base::pressed_at());
-    if let Some((p, _)) = now {
-        pick(p.mac); // keep showing it, so that a second press means the same one
-    }
-    match all().nth(now.map_or(0, |(_, i)| i)) {
+    let target = match showed(sbl_base::pressed_at()) {
+        Some(p) => {
+            let c = all().find(|c| c.mac == p.mac);
+            match c {
+                Some(_) => keep(p), // so that a second press means the same one
+                None => put(None),  // removed meanwhile: this press operates nothing, rather than another one
+            }
+            c
+        }
+        None => all().next(),
+    };
+    match target {
         Some(Chosen { mac, bot: true }) => {
             if !sbl_base::press(mac, sbl_base::Why::Button) {
                 log::warn!("button: cannot press the Bot now");
@@ -100,8 +121,7 @@ pub fn picture() -> Option<Picture> {
 
 /// None if nothing is picked
 pub fn card() -> Option<Card> {
-    let (p, i) = picked(uptime_ms())?;
-    let Chosen { mac, bot } = all().nth(i)?;
+    let (p, i, Chosen { mac, bot }) = picked()?;
     let device = sbl_base::device(mac);
     let on = device.and_then(|d| d.plug).map(|p| p.on);
     let look = match (sbl_base::view(mac).map(|v| v.phase), on) {
@@ -129,7 +149,7 @@ pub fn status(out: &mut String) -> std::fmt::Result {
         out.push('"');
     }
     out.push(']');
-    if let Some((_, i)) = picked(uptime_ms()) {
+    if let Some((_, i, _)) = picked() {
         write!(out, r#","picked":{i}"#)?;
     }
     Ok(())
