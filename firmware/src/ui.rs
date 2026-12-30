@@ -137,7 +137,7 @@ pub fn start(
 /// The text showing belongs to the setup and must stay
 fn fixed() -> bool {
     let s = shown();
-    s.password.is_some() || s.repeat
+    s.password.is_some() || s.repeat || crate::net::in_setup() // looking for networks first, it has no password to show yet
 }
 
 fn run(
@@ -179,25 +179,25 @@ fn run(
         let ms = sys::uptime_ms();
         let covers = text_on.is_some() || dot > 0;
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
-        let mut pressed = pushed;
-        if let Some(f) = on_press {
-            pressed = false;
-            if pushed && fixed() {
-                // The setup shows: neither ends it nor operates anything
-            } else if pushed && covers {
-                (text_on, dot) = (None, 0); // this press operates nothing
-            } else if pushed {
+        // In setup mode a press does nothing
+        let mut pressed = pushed && !fixed();
+        if pressed && covers {
+            (text_on, dot) = (None, 0);
+            pressed = false; // this press operates nothing
+        }
+        let mut short = false; // a short press for the app has ended
+        if on_press.is_some() {
+            if pressed {
                 down_at = Some((ms, false));
                 PRESSED.store(ms, Relaxed);
             }
+            pressed = false;
             if let Some((at, long)) = &mut down_at {
                 if down && !*long && ms.wrapping_sub(*at) >= LONG_MS {
                     *long = true;
                     pressed = true;
                 } else if released {
-                    if !*long && !fixed() {
-                        f();
-                    }
+                    short = !*long && !fixed();
                     down_at = None;
                 }
             }
@@ -209,15 +209,17 @@ fn run(
             });
             crate::motion::MOST[0].store(shake.most.0.into(), std::sync::atomic::Ordering::Relaxed);
             crate::motion::MOST[1].store(shake.most.1, std::sync::atomic::Ordering::Relaxed);
-            // An address is read with the device in the hand, so lifting means nothing then
-            if let Some(what) = what.filter(|&w| !fixed() && (!covers || w == Move::Shaken)) {
+            // An address is read with the device in the hand, so lifting means nothing then. Nor while the button is down: what
+            // the press is for must not change
+            let still = !covers && !down && !released;
+            if let Some(what) = what.filter(|&w| !fixed() && (still || w == Move::Shaken)) {
                 // Like a press, a shake while the address (or the red dot in its place) shows only ends it
                 let ends = what == Move::Shaken && covers;
                 if ends {
                     (text_on, dot) = (None, 0);
                 }
                 if what == Move::Shaken {
-                    down_at = None; // the button was pressed by the hand that shook it
+                    (down_at, short) = (None, false); // the button was pressed by the hand that shook it
                 }
                 let count = if what == Move::Shaken { &SHAKES } else { &LIFTS };
                 count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -227,6 +229,9 @@ fn run(
                     f(what);
                 }
             }
+        }
+        if let Some(f) = on_press.filter(|_| short) {
+            f();
         }
         // `released` too: what the app shows from then on must not go dark before it is over
         if pushed || released || text_on.is_some() || dot > 0 {
