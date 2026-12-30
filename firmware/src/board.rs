@@ -5,18 +5,16 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use esp_idf_svc::hal::delay::TickType;
 use esp_idf_svc::hal::gpio::{AnyIOPin, AnyOutputPin, Input, PinDriver, Pull};
-use esp_idf_svc::hal::i2c::{I2cConfig, I2cDriver};
 use esp_idf_svc::hal::modem::Modem;
 use esp_idf_svc::hal::peripherals::Peripherals;
-use esp_idf_svc::hal::units::FromValueType;
 use log::warn;
 
+use crate::i2c::I2c;
 use crate::lcd::Lcd;
 
 /// The internal I2C: the sensor and, on the S3R, the light behind the display
-pub type Bus = Arc<Mutex<I2cDriver<'static>>>;
+pub type Bus = Arc<Mutex<I2c>>;
 
 pub struct Board {
     /// Low when pressed (pulled up on the board)
@@ -46,7 +44,7 @@ impl Board {
         // The ATOMs and most boards have a resistor there. Without one, a button of its own accord would switch plugs
         let button = PinDriver::input(button, if cfg!(devkit) { Pull::Up } else { Pull::Floating })?;
         let held = if cfg!(devkit) { held_soon(&button) } else { button.is_low() };
-        let open = || I2cDriver::new(p.i2c0, sda, scl, &I2cConfig::new().baudrate(400.kHz().into()));
+        let open = || I2c::new(sda, scl);
         let bus = (sensor && !cfg!(devkit) || cfg!(esp32s3)).then(open).transpose().unwrap_or_else(|e| {
             warn!("the internal I2C is unavailable: {e}");
             None
@@ -83,16 +81,17 @@ fn held_soon(button: &PinDriver<'static, Input>) -> bool {
     false
 }
 
-fn wait() -> u32 {
-    TickType::from(Duration::from_millis(20)).ticks()
-}
-
-fn lock(bus: &Bus) -> MutexGuard<'_, I2cDriver<'static>> {
+fn lock(bus: &Bus) -> MutexGuard<'_, I2c> {
     bus.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Before a device is tried again: see `sbl_core::i2c`
+pub fn afresh(bus: &Bus) {
+    lock(bus).afresh();
+}
+
 pub fn read(bus: &Bus, device: u8, register: u8, to: &mut [u8]) -> anyhow::Result<()> {
-    Ok(lock(bus).write_read(device, &[register], to, wait())?)
+    Ok(lock(bus).read(device, register, to)?)
 }
 
 pub fn set(bus: &Bus, device: u8, register: u8, value: u8) -> anyhow::Result<()> {
@@ -101,5 +100,5 @@ pub fn set(bus: &Bus, device: u8, register: u8, value: u8) -> anyhow::Result<()>
 
 /// The register first
 pub fn write(bus: &Bus, device: u8, bytes: &[u8]) -> anyhow::Result<()> {
-    Ok(lock(bus).write(device, bytes, wait())?)
+    Ok(lock(bus).write(device, bytes)?)
 }

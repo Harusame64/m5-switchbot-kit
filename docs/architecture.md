@@ -56,7 +56,7 @@ The app decides what to do. The base makes sure that it is done safely. An app c
   turn it ON or press it at most 30 times an hour (`core/src/limit.rs`). These limits do not apply to OFF, or to a person who
   uses the button or the web page.
 - **BLE and switching go on without Wi-Fi.** They start before Wi-Fi and do not wait for it.
-- **It restarts itself** when free memory stays low, once a day at 3:00, and when a thread hangs (`core/src/restart.rs`, and the
+- **It restarts itself** when free memory stays low, once a day at 3:00, and when a thread that is watched hangs (`core/src/restart.rs`, and the
   watchdog, a hardware timer that restarts the device).
 
 ## What happens, step by step
