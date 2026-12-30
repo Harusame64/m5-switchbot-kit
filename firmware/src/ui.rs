@@ -161,6 +161,7 @@ fn run(
     let mut down_at: Option<(u32, bool)> = None;
     // Since when it has been held without a break, from any app. Not if held since boot, nor in setup mode
     let mut held: Option<u32> = None;
+    // The restart into setup mode is on its way. Nothing else happens any more
     let mut leaving = false;
     let mut tick = 0u32;
     // When the button was last pressed or something was last shown (ms). At night the picture shows for WAKE_MS from here
@@ -184,15 +185,11 @@ fn run(
         was_down = down;
         let ms = sys::uptime_ms();
         let covers = text_on.is_some() || dot > 0;
-        held = if !down { None } else if pushed && !crate::net::in_setup() { Some(ms) } else { held };
-        let held_ms = held.map_or(0, |at| ms.wrapping_sub(at));
-        if held_ms >= SETUP_MS && !leaving {
-            leaving = true;
-            sys::restart_into_setup();
-        }
+        // Setup mode may begin just after the press
+        held = if !down || crate::net::in_setup() { None } else if pushed { Some(ms) } else { held };
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
         // In setup mode a press does nothing
-        let mut pressed = pushed && !fixed();
+        let mut pressed = pushed && !fixed() && !leaving;
         if pressed && covers {
             (text_on, dot) = (None, 0);
             pressed = false; // this press operates nothing
@@ -224,7 +221,7 @@ fn run(
             // An address is read with the device in the hand, so lifting means nothing then. Nor while the button is down: what
             // the press is for must not change
             let still = !covers && !down && !released;
-            if let Some(what) = what.filter(|&w| !fixed() && (still || w == Move::Shaken)) {
+            if let Some(what) = what.filter(|&w| !fixed() && !leaving && (still || w == Move::Shaken)) {
                 // Like a press, a shake while the address (or the red dot in its place) shows only ends it
                 let ends = what == Move::Shaken && covers;
                 if ends {
@@ -244,6 +241,12 @@ fn run(
         }
         if let Some(f) = on_press.filter(|_| short) {
             f();
+        }
+        // After the motion, as a shake calls it off
+        let held_ms = held.map_or(0, |at| ms.wrapping_sub(at));
+        if held_ms >= SETUP_MS && !leaving {
+            leaving = true;
+            sys::restart_into_setup();
         }
         // `released` too: what the app shows from then on must not go dark before it is over
         if down || released || text_on.is_some() || dot > 0 {
@@ -273,9 +276,11 @@ fn run(
         if leaving || held_ms >= COUNT_MS {
             text_on = None;
             dot = 0;
-            let text = [0, 0, 0x04, 0, 0];
-            leds.show(led::Frame { text, ..Default::default() }, BLUE);
             let left = if leaving { 0 } else { SETUP_MS.saturating_sub(held_ms).div_ceil(1000) as u8 };
+            // As many dots as seconds, then the whole row
+            let dots = [0x1F, 0x04, 0x0A, 0x15][usize::from(left.min(3))];
+            let text = std::array::from_fn(|column| if dots >> column & 1 == 1 { 0x04 } else { 0 });
+            leds.show(led::Frame { text, ..Default::default() }, BLUE);
             leds.display(&Scene::Holding(left));
         } else if let Some((text, color, ms)) = &mut text_on {
             *ms += TICK_MS as u32;
@@ -315,6 +320,7 @@ fn run(
                 None => Scene::Picture(&picture),
             });
         } else if idle.is_none() {
+            leds.show(led::Frame::default(), BLUE); // what was called off half way
             leds.display(&Scene::Off);
         }
         spent = began.elapsed();
