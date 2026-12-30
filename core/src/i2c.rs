@@ -75,7 +75,7 @@ impl<L: Lines> I2c<L> {
     /// As after a restart: enough clocks at once to free any device. For a caller that tries only a few times and then sets the
     /// device up from the start, as a line held by somebody else may cost a value at each call of this
     pub fn afresh(&mut self) {
-        (self.spare, self.waited) = (spare::ASKED, 0);
+        (self.spare, self.waited) = (self.spare.max(spare::ASKED), 0);
     }
 
     /// The register first
