@@ -464,7 +464,7 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     control::start(store, app)?;
     sys::read_crash();
     if let Some(c) = sys::crash() {
-        warn!("the last crash (elf {}): {} {} cause {} at {:#x}, {:x?}", c.elf, c.task, c.why, c.cause, c.address, c.trace);
+        warn!("the last crash (elf {}): {} {} cause {} at {:#x}, {:x?}{}", c.elf, c.task, c.why, c.cause, c.address, c.trace, if c.damaged { " (stack damaged)" } else { "" });
     }
     if let Some(t) = &app.task {
         if let Err(e) = std::thread::Builder::new().name("app".into()).stack_size(t.stack).spawn(t.run) {

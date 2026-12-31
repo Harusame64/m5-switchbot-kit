@@ -170,6 +170,8 @@ pub struct Crash {
     pub address: u32,
     /// Where the program was, the innermost first. Read with addr2line and the ELF that `elf` names
     pub trace: Vec<u32>,
+    /// The stack was damaged: the trace may be cut short or wrong
+    pub damaged: bool,
     /// The first digits of the SHA-256 of the ELF that crashed
     pub elf: String,
 }
@@ -205,6 +207,7 @@ fn crash_kept() -> Option<Crash> {
         cause: s.ex_info.exc_cause,
         address: s.ex_info.exc_vaddr,
         trace,
+        damaged: bt.corrupted,
         elf: text(s.app_elf_sha256.iter().copied()),
     })
 }
