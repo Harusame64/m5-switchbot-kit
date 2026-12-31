@@ -13,8 +13,12 @@ CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
 CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
 # Its messages would take 5 KB of memory
 CONFIG_ESP_COREDUMP_LOGS=n
+# We check it ourselves before we read it
+CONFIG_ESP_COREDUMP_CHECK_BOOT=n
 # A stack of its own: the one that crashed may be the one that is full
 CONFIG_ESP_COREDUMP_STACK_SIZE=1792
+# Stops a thread at the moment its stack is full. Otherwise it writes on over the memory of others, and one of those crashes
+CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y
 
 # --- BLE: only observer and central roles ---
 CONFIG_BT_ENABLED=y

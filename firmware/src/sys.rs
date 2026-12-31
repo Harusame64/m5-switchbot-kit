@@ -187,20 +187,24 @@ pub fn crash() -> Option<&'static Crash> {
 
 fn crash_kept() -> Option<Crash> {
     let mut s = Box::new(sys::esp_core_dump_summary_t::default());
-    let mut why = [0 as c_char; 100];
-    // SAFETY: both only write to what they are given, within its size
+    let mut why = [0 as c_char; 200]; // a watchdog needs 100 before it comes to the names
+    // SAFETY: the first only reads the flash, the others only write to what they are given, within its size
     let whys = unsafe {
+        // The others follow whatever is there. If the power went off half way, that leads anywhere
+        sys::esp!(sys::esp_core_dump_image_check()).ok()?;
         sys::esp!(sys::esp_core_dump_get_summary(&mut *s)).ok()?;
         sys::esp_core_dump_get_panic_reason(why.as_mut_ptr(), why.len()) == sys::ESP_OK
     };
     let bt = &s.exc_bt_info;
     let depth = usize::try_from(bt.depth).unwrap_or(0).min(bt.bt.len());
+    // It begins with exc_pc
+    let trace = if depth > 0 { bt.bt[..depth].to_vec() } else { vec![s.exc_pc] };
     Some(Crash {
         task: text(s.exc_task.iter().map(|&c| c as u8)),
         why: if whys { text(why.iter().map(|&c| c as u8)) } else { String::new() },
         cause: s.ex_info.exc_cause,
         address: s.ex_info.exc_vaddr,
-        trace: std::iter::once(s.exc_pc).chain(bt.bt[..depth].iter().copied()).collect(),
+        trace,
         elf: text(s.app_elf_sha256.iter().copied()),
     })
 }

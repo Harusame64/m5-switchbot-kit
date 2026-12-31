@@ -309,7 +309,9 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
         json_str(&mut line, &c.task)?;
         line.push_str(r#","why":"#);
         json_str(&mut line, &c.why)?;
-        write!(line, r#","cause":{},"address":"{:x}","elf":"{}","trace":["#, c.cause, c.address, c.elf)?;
+        line.push_str(r#","elf":"#);
+        json_str(&mut line, &c.elf)?;
+        write!(line, r#","cause":{},"address":"{:x}","trace":["#, c.cause, c.address)?;
         for (i, at) in c.trace.iter().enumerate() {
             write!(line, r#"{}"{at:x}""#, if i > 0 { "," } else { "" })?;
         }
