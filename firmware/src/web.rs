@@ -304,6 +304,19 @@ fn status(req: Request<&mut EspHttpConnection>, app: &App) -> anyhow::Result<()>
         h.min,
         h.largest
     )?;
+    if let Some(c) = sys::crash() {
+        line.push_str(r#","crash":{"task":"#);
+        json_str(&mut line, &c.task)?;
+        line.push_str(r#","why":"#);
+        json_str(&mut line, &c.why)?;
+        line.push_str(r#","elf":"#);
+        json_str(&mut line, &c.elf)?;
+        write!(line, r#","cause":{},"address":"{:x}","damaged":{},"trace":["#, c.cause, c.address, c.damaged)?;
+        for (i, at) in c.trace.iter().enumerate() {
+            write!(line, r#"{}"{at:x}""#, if i > 0 { "," } else { "" })?;
+        }
+        line.push_str("]}");
+    }
     if let (free, all @ 1..) = sys::psram() {
         write!(line, r#","psram":[{free},{all}]"#)?;
     }
