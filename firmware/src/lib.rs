@@ -17,6 +17,7 @@ mod choose;
 mod clock;
 pub mod cloud;
 mod control;
+mod i2c;
 mod lcd;
 mod motion;
 mod net;
@@ -43,7 +44,7 @@ use sbl_core::table::Table;
 
 pub use control::{Store, MAX_DEVICES, PLUGS};
 pub use settings::{Setting, DEFAULT_ZONE, ZONE_KEY};
-pub use ui::{show_address, stay_awake, Picture, MAX_BRIGHTNESS};
+pub use ui::{covered, pressed_at, show_address, stay_awake, Picture, MAX_BRIGHTNESS};
 pub use sbl_core::pulse::Phase;
 pub use sbl_core::screen::Scene;
 pub use sbl_core::table::Device;
@@ -455,6 +456,7 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     // Start the side that operates plugs first, so it can turn things off even if Wi-Fi, pages or LEDs fail
     let nvs = EspDefaultNvsPartition::take()?;
     let store = Store::open(nvs.clone())?;
+    let setup = store.take_setup();
     settings::init(app, &store, &nvs);
     sys::set_zone(setting(settings::ZONE_KEY).as_deref());
     // The page that installs the kit reads this (web/install.js), to show which device it is about to write to
@@ -462,28 +464,41 @@ pub fn run(app: &'static App) -> anyhow::Result<()> {
     (app.init)(&store);
     choose::load(app, &store);
     control::start(store, app)?;
+    sys::read_crash();
+    if let Some(c) = sys::crash() {
+        warn!("the last crash (elf {}): {} {} cause {} at {:#x}, {:x?}{}", c.elf, c.task, c.why, c.cause, c.address, c.trace, if c.damaged { " (stack damaged)" } else { "" });
+    }
     if let Some(t) = &app.task {
         if let Err(e) = std::thread::Builder::new().name("app".into()).stack_size(t.stack).spawn(t.run) {
             warn!("cannot start the app's task: {e}");
         }
     }
-    let Err(e) = rest(nvs, app);
+    let Err(e) = rest(nvs, setup, app);
     warn!("pages are unavailable: {e:#}");
     loop {
         std::thread::sleep(Duration::from_secs(60));
     }
 }
 
-fn rest(nvs: EspDefaultNvsPartition, app: &'static App) -> anyhow::Result<Infallible> {
+/// `setup`: the button asked for setup mode before the restart
+fn rest(nvs: EspDefaultNvsPartition, setup: bool, app: &'static App) -> anyhow::Result<Infallible> {
     let board::Board { button, held, leds, lcd, bus, modem } = board::Board::take(app.moved.is_some())?;
     let moved = app.moved.zip(bus).and_then(|(f, bus)| {
-        let motion = motion::Motion::new(bus);
+        // Tried up to three times, as a disturbance may spoil one: without the sensor, lifting and shaking would do nothing until the next restart
+        let mut motion = motion::Motion::new(bus.clone());
+        for _ in 0..2 {
+            if motion.is_err() {
+                std::thread::sleep(Duration::from_millis(200)); // it may have understood a reset or a start, and be busy with it
+                board::afresh(&bus);
+                motion = motion::Motion::new(bus.clone());
+            }
+        }
         motion.map(|m| (m, f)).map_err(|e| warn!("no acceleration sensor: {e:#}")).ok()
     });
     if let Err(e) = ui::start(button, leds, lcd, app.idle, app.button, moved) {
         warn!("LEDs and button are unavailable: {e:#}");
     }
-    net::run(modem, nvs, held, app)
+    net::run(modem, nvs, held || setup, app)
 }
 
 pub fn heap_line(at: &str) {

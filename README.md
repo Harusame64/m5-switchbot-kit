@@ -64,11 +64,11 @@ On the device itself:
 
 | Do this | What happens |
 |---|---|
-| Press the button | Switches your first plug ON or OFF |
-| Lift it | Shows the state of the plug for 10 seconds |
-| Shake it back and forth three times | Chooses what the button operates. Each time it goes on to the next plug or Bot, and at the end it shows the IP address |
+| Press the button | Operates your first device: switches a plug ON or OFF, or makes a Bot press. While another one shows after a shake, operates that one |
+| Lift it | ATOM Matrix: shows the state of the plug for 10 seconds. ATOMS3R: turns the display back on if it went off |
+| Shake it back and forth three times | Chooses what the button operates. Each time it goes on to the next plug or Bot, and at the end it shows the IP address. Once more goes back to the usual picture |
 | Hold the button for a second | Shows the address of the web page |
-| Hold the button while you connect the power | Starts the Wi-Fi setup again, for example after you changed your router. Nothing else is lost |
+| Hold the button for 6 seconds | Starts the Wi-Fi setup again, for a new router or another place. Let go earlier to cancel. The old Wi-Fi is kept until the new one works, and your settings stay. As with any restart, what the device turned on may go off for now. Holding the button while you connect the power does the same |
 
 If you use more than one device, **let only one of them operate each plug**. The name of a device
 (`http://name.local/`) can be changed in its settings.

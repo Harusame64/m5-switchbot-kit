@@ -34,7 +34,7 @@ pub fn draw<E>(scene: &Scene, band: &mut [u8; BAND_BYTES], mut send: impl FnMut(
     let _ = match scene {
         Scene::Setup(ssid, password) => write!(text, "WIFI:T:WPA;S:{ssid};P:{password};;"),
         Scene::Address(ip) => write!(text, "http://{ip}/"),
-        Scene::Offline | Scene::Picture(_) | Scene::View(_) | Scene::Card(_) | Scene::Own(_) | Scene::Off => Ok(()),
+        Scene::Offline | Scene::Holding(_) | Scene::Picture(_) | Scene::View(_) | Scene::Card(_) | Scene::Own(_) | Scene::Off => Ok(()),
     };
     let qr = if text.len == 0 {
         None
@@ -65,7 +65,20 @@ fn scene_on(to: &mut Band, scene: &Scene, qr: Option<&QrCode>) -> Result<(), Inf
         }
         Scene::Offline => {
             to.clear(Rgb565::BLACK)?;
-            words(to, "No Wi-Fi", 56, &ascii::FONT_10X20, Rgb565::RED)
+            words(to, "No Wi-Fi", 30, &ascii::FONT_10X20, Rgb565::RED)?;
+            words(to, "To choose one:", 66, &ascii::FONT_7X13_BOLD, Rgb565::WHITE)?;
+            words(to, "hold the button", 82, &ascii::FONT_7X13_BOLD, Rgb565::WHITE)?;
+            words(to, "for 6 seconds", 98, &ascii::FONT_7X13_BOLD, Rgb565::WHITE)
+        }
+        Scene::Holding(left) => {
+            to.clear(Rgb565::BLUE)?;
+            words(to, "Wi-Fi setup", 30, &ascii::FONT_10X20, Rgb565::WHITE)?;
+            if *left == 0 {
+                return words(to, "starting...", 66, &ascii::FONT_9X15_BOLD, Rgb565::WHITE);
+            }
+            let mut digit = [0];
+            words(to, char::from(b'0' + left % 10).encode_utf8(&mut digit), 58, &ascii::FONT_10X20, Rgb565::WHITE)?;
+            words(to, "Let go to cancel", 90, &ascii::FONT_7X13_BOLD, Rgb565::WHITE)
         }
         Scene::Picture(p) => {
             to.clear(Rgb565::BLACK)?;
@@ -329,6 +342,7 @@ mod tests {
         assert_eq!(s[64 * SIDE + 64], [0; 3]);
         assert!(shot("off", Scene::Off).iter().all(|p| *p == [0; 3]));
         shot("offline", Scene::Offline);
+        assert_ne!(shot("holding", Scene::Holding(3)), shot("holding-now", Scene::Holding(0)));
     }
 
     #[test]

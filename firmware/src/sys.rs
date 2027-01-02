@@ -2,7 +2,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{c_char, c_void, CStr, CString};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use anyhow::Context as _;
@@ -161,6 +161,62 @@ pub fn crashed() -> bool {
     !restarted_by_us() && reset_reason() != sys::esp_reset_reason_t_ESP_RST_POWERON
 }
 
+/// The last crash, as kept in the flash. Stays there until the next one, also without power
+pub struct Crash {
+    pub task: String,
+    /// What the system says about it. Empty for a plain exception
+    pub why: String,
+    pub cause: u32,
+    pub address: u32,
+    /// Where the program was, the innermost first. Read with addr2line and the ELF that `elf` names
+    pub trace: Vec<u32>,
+    /// The stack was damaged: the trace may be cut short or wrong
+    pub damaged: bool,
+    /// The first digits of the SHA-256 of the ELF that crashed
+    pub elf: String,
+}
+
+static CRASH: OnceLock<Option<Crash>> = OnceLock::new();
+
+/// Once, at boot: it reads the flash, which is too slow and needs too much stack for each request
+pub fn read_crash() {
+    let _ = CRASH.set(crash_kept());
+}
+
+pub fn crash() -> Option<&'static Crash> {
+    CRASH.get()?.as_ref()
+}
+
+fn crash_kept() -> Option<Crash> {
+    let mut s = Box::new(sys::esp_core_dump_summary_t::default());
+    let mut why = [0 as c_char; 200]; // a watchdog needs 100 before it comes to the names
+    // SAFETY: the first only reads the flash, the others only write to what they are given, within its size
+    let whys = unsafe {
+        // The others follow whatever is there. If the power went off half way, that leads anywhere
+        sys::esp!(sys::esp_core_dump_image_check()).ok()?;
+        sys::esp!(sys::esp_core_dump_get_summary(&mut *s)).ok()?;
+        sys::esp_core_dump_get_panic_reason(why.as_mut_ptr(), why.len()) == sys::ESP_OK
+    };
+    let bt = &s.exc_bt_info;
+    let depth = usize::try_from(bt.depth).unwrap_or(0).min(bt.bt.len());
+    // It begins with exc_pc
+    let trace = if depth > 0 { bt.bt[..depth].to_vec() } else { vec![s.exc_pc] };
+    Some(Crash {
+        task: text(s.exc_task.iter().map(|&c| c as u8)),
+        why: if whys { text(why.iter().map(|&c| c as u8)) } else { String::new() },
+        cause: s.ex_info.exc_cause,
+        address: s.ex_info.exc_vaddr,
+        trace,
+        damaged: bt.corrupted,
+        elf: text(s.app_elf_sha256.iter().copied()),
+    })
+}
+
+/// Up to the first zero. The flash may hold anything
+fn text(bytes: impl Iterator<Item = u8>) -> String {
+    bytes.take_while(|&b| b != 0).map(|b| if (b' '..=b'~').contains(&b) { char::from(b) } else { '?' }).collect()
+}
+
 /// Has the current task watched. Restarts if `feed` stops being called (the timeout is TASK_WDT in sdkconfig)
 pub fn watch_this_task() {
     // SAFETY: NULL means "current task". On failure it is merely not watched
@@ -177,7 +233,20 @@ static RESTART_AT: AtomicU32 = AtomicU32::new(0);
 
 /// Requests a restart a little later (to finish sending the page's reply). The BLE loop performs it
 pub fn restart_after(secs: u32) {
-    RESTART_AT.store(uptime_s().saturating_add(secs).max(1), Ordering::Relaxed);
+    RESTART_AT.store(uptime_s().saturating_add(secs).max(1), Ordering::Release);
+}
+
+static SETUP_NEXT: AtomicBool = AtomicBool::new(false);
+
+/// Restarts into setup mode, to choose another Wi-Fi
+pub fn restart_into_setup() {
+    SETUP_NEXT.store(true, Ordering::Relaxed);
+    restart_after(0);
+    crate::control::wake();
+}
+
+pub fn setup_next() -> bool {
+    SETUP_NEXT.load(Ordering::Relaxed)
 }
 
 pub fn restart_pending() -> bool {
@@ -185,7 +254,8 @@ pub fn restart_pending() -> bool {
 }
 
 pub fn restart_due(now: u32) -> bool {
-    let at = RESTART_AT.load(Ordering::Relaxed);
+    // Whoever sees the request must also see `SETUP_NEXT`
+    let at = RESTART_AT.load(Ordering::Acquire);
     at != 0 && now >= at
 }
 
