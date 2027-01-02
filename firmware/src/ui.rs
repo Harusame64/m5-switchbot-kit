@@ -2,6 +2,7 @@
 //! - Blue digits (one at a time; the dots at both edges tell which one it is): the Wi-Fi password in setup mode
 //! - Pressing the button: shows the page's address once in green (a red dot if not connected).
 //!   If the app uses the button (App.button), a short press goes to the app and a long press (1 s) shows the address.
+//!   Holding it for 6 seconds restarts into setup mode (not with devkit)
 //!   While the address (or the red dot) shows, a press or a shake only ends it. In setup mode they do nothing
 //! - A display (ATOMS3R) shows the same at the same time, as words and a QR code. See `sbl_core::screen`
 //! - A display goes off after a while without a touch (setting `screen`), as the same picture for long may burn in.
@@ -110,6 +111,11 @@ const BLACK_MS: u32 = 5_000;
 const STEADY: u32 = if cfg!(devkit) { 4 } else { 1 };
 /// Held longer than this is a long press (shows the address)
 const LONG_MS: u32 = 1_000;
+/// Held for this long: setup mode, to choose another Wi-Fi. The countdown shows from `COUNT_MS` on, after the address
+const SETUP_MS: u32 = 6_000;
+const COUNT_MS: u32 = 3_000;
+/// A press that begins this soon after the countdown was let go is none: the finger slipped for a moment
+const SLIP_MS: u32 = 300;
 
 /// Upper limit of the values sent to the LEDs (the Matrix allows up to 20 with all on; brighter gets hot)
 pub const MAX_BRIGHTNESS: u8 = sbl_core::art::MAX;
@@ -156,6 +162,12 @@ fn run(
     let mut was_down = low > 0;
     // When the press began, and whether its long press is already handled. A press held since boot (setup mode) is ignored
     let mut down_at: Option<(u32, bool)> = None;
+    // Since when it has been held without a break, from any app. Not if held since boot, nor in setup mode
+    let mut held: Option<u32> = None;
+    // When the countdown was last let go
+    let mut let_go: Option<u32> = None;
+    // The restart into setup mode is on its way. Nothing else happens any more
+    let mut leaving = false;
     let mut tick = 0u32;
     // When the button was last pressed or something was last shown (ms). At night the picture shows for WAKE_MS from here
     let mut woke: Option<u32> = None;
@@ -178,9 +190,16 @@ fn run(
         was_down = down;
         let ms = sys::uptime_ms();
         let covers = text_on.is_some() || dot > 0;
+        let counts = held.is_some_and(|at| ms.wrapping_sub(at) >= COUNT_MS);
+        if released && counts {
+            let_go = Some(ms);
+        }
+        let slipped = let_go.is_some_and(|at| ms.wrapping_sub(at) < SLIP_MS);
+        // Setup mode may begin just after the press. With devkit a serial monitor may hold the button down for as long as it is open
+        held = if !down || cfg!(devkit) || crate::net::in_setup() { None } else if pushed { Some(ms) } else { held };
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
         // In setup mode a press does nothing
-        let mut pressed = pushed && !fixed();
+        let mut pressed = pushed && !fixed() && !leaving && !slipped;
         if pressed && covers {
             (text_on, dot) = (None, 0);
             pressed = false; // this press operates nothing
@@ -193,10 +212,11 @@ fn run(
             }
             pressed = false;
             if let Some((at, long)) = &mut down_at {
-                if down && !*long && ms.wrapping_sub(*at) >= LONG_MS {
+                if !*long && ms.wrapping_sub(*at) >= LONG_MS {
                     *long = true;
-                    pressed = true;
-                } else if released {
+                    pressed = !fixed();
+                }
+                if released {
                     short = !*long && !fixed();
                     down_at = None;
                 }
@@ -212,14 +232,14 @@ fn run(
             // An address is read with the device in the hand, so lifting means nothing then. Nor while the button is down: what
             // the press is for must not change
             let still = !covers && !down && !released;
-            if let Some(what) = what.filter(|&w| !fixed() && (still || w == Move::Shaken)) {
-                // Like a press, a shake while the address (or the red dot in its place) shows only ends it
-                let ends = what == Move::Shaken && covers;
+            if let Some(what) = what.filter(|&w| !fixed() && !leaving && (still || w == Move::Shaken)) {
+                // Like a press, a shake while the address (or the red dot in its place) or the countdown shows only ends it
+                let ends = what == Move::Shaken && (covers || counts);
                 if ends {
                     (text_on, dot) = (None, 0);
                 }
                 if what == Move::Shaken {
-                    (down_at, short, pressed) = (None, false, false); // the button was pressed by the hand that shook it
+                    (down_at, held, short, pressed) = (None, None, false, false); // the button was pressed by the hand that shook it
                 }
                 let count = if what == Move::Shaken { &SHAKES } else { &LIFTS };
                 count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -233,8 +253,14 @@ fn run(
         if let Some(f) = on_press.filter(|_| short) {
             f();
         }
+        // After the motion, as a shake calls it off
+        let held_ms = held.map_or(0, |at| ms.wrapping_sub(at));
+        if held_ms >= SETUP_MS && !leaving {
+            leaving = true;
+            sys::restart_into_setup();
+        }
         // `released` too: what the app shows from then on must not go dark before it is over
-        if pushed || released || text_on.is_some() || dot > 0 {
+        if down || released || text_on.is_some() || dot > 0 {
             touched = ms;
             woke = Some(ms);
         }
@@ -251,14 +277,23 @@ fn run(
             } else if pressed || asked || s.repeat {
                 match &s.address {
                     Some(a) => text_on = Some((a.clone(), GREEN, 0)),
-                    None => dot = 1500 / TICK_MS as u32,
+                    None => dot = 4000 / TICK_MS as u32, // time to read what the display says
                 }
             }
         }
         if !covers && (text_on.is_some() || dot > 0) {
             COVERED.fetch_add(1, Relaxed);
         }
-        if let Some((text, color, ms)) = &mut text_on {
+        if leaving || held_ms >= COUNT_MS {
+            text_on = None;
+            dot = 0;
+            let left = if leaving { 0 } else { SETUP_MS.saturating_sub(held_ms).div_ceil(1000) as u8 };
+            // As many dots as seconds, then the whole row
+            let dots = [0x1F, 0x04, 0x0A, 0x15][usize::from(left.min(3))];
+            let text = std::array::from_fn(|column| if dots >> column & 1 == 1 { 0x04 } else { 0 });
+            leds.show(led::Frame { text, ..Default::default() }, BLUE);
+            leds.display(&Scene::Holding(left));
+        } else if let Some((text, color, ms)) = &mut text_on {
             *ms += TICK_MS as u32;
             let frame = led::frame(text, *ms);
             leds.show(frame.unwrap_or_default(), *color);
@@ -296,6 +331,7 @@ fn run(
                 None => Scene::Picture(&picture),
             });
         } else if idle.is_none() {
+            leds.show(led::Frame::default(), BLUE); // what was called off half way
             leds.display(&Scene::Off);
         }
         spent = began.elapsed();

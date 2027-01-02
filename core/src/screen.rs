@@ -10,6 +10,8 @@ pub enum Scene<'a> {
     /// Where the pages are. The IP address
     Address(&'a str),
     Offline,
+    /// The button is being held: in so many seconds setup mode begins. 0: now
+    Holding(u8),
     /// The idle picture of the app, as on the 25 LEDs
     Picture(&'a crate::art::Picture),
     /// A picture made for the display

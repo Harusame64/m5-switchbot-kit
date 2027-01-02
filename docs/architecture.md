@@ -225,6 +225,7 @@ Settings survive a restart in NVS, a small key-value store in flash memory. All 
 |---|---|---|
 | base | `names`, `choice`, `botkey`, `wifi` | Names of devices, what may be operated, the password of a Bot, Wi-Fi |
 | base | `held` | The plugs that the base must turn OFF |
+| base | `setup` | There only during a restart into the Wi-Fi setup |
 | base | `s.` + name | The settings of the base and of the app |
 | base | `art`, `look`, `season` | The pictures that were chosen, for the LEDs and for the display, and the season if it is fixed |
 | KIT | `rows`, `runs`, `runszone` | The automations, their state, and the time zone that belongs to it (`rule` is from an old version) |

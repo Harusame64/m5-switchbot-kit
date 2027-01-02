@@ -31,10 +31,12 @@ const KEY_NAMES: &str = "names";
 const KEY_HELD: &str = "held";
 /// What may be operated, chosen on the page
 const KEY_CHOICE: &str = "choice";
-/// Keys used by the base. Apps cannot read or write them ("wifi" in net.rs too; keys starting with `s.` are settings)
 /// The Bot with a password: its MAC and `Key`
 const KEY_BOT: &str = "botkey";
-const RESERVED: [&str; 5] = [KEY_NAMES, KEY_HELD, KEY_CHOICE, KEY_BOT, "wifi"];
+/// There if the button asked for setup mode before the restart
+const SETUP_KEY: &str = "setup";
+/// Keys used by the base. Apps cannot read or write them ("wifi" in net.rs too; keys starting with `s.` are settings)
+const RESERVED: [&str; 6] = [KEY_NAMES, KEY_HELD, KEY_CHOICE, KEY_BOT, SETUP_KEY, "wifi"];
 
 fn reserved(key: &str) -> bool {
     RESERVED.contains(&key) || key.starts_with("s.")
@@ -111,6 +113,12 @@ impl Store {
     pub(crate) fn remove(&self, key: &str) -> anyhow::Result<()> {
         self.0.remove(key)?;
         Ok(())
+    }
+    /// Whether the button asked for setup mode before this start. Only once: the next start is a usual one
+    pub(crate) fn take_setup(&self) -> bool {
+        // If it can not be removed, every start would be one into setup mode
+        let asked = self.get_str(SETUP_KEY, &mut [0; 4]).is_some();
+        asked && self.remove(SETUP_KEY).inspect_err(|e| warn!("setup mode: {e:#}")).is_ok()
     }
     fn names(&self) -> Names {
         let mut buf = [0; names::BYTES];
@@ -210,12 +218,11 @@ fn run(store: &Store, mut held: Held, app: &App) {
         let now = sys::uptime_s();
         if sys::restart_due(now) {
             warn!("restarting as requested");
-            std::thread::sleep(Duration::from_millis(200));
-            sys::restart();
+            restart(store, &held);
         }
         if now >= next_check {
             next_check = now + restart::CHECK_EVERY_S;
-            check_restart(&mut watch, now, clear);
+            check_restart(store, &held, &mut watch, now, clear);
         }
         let mut scan = BLEScan::new();
         // The radio is shared with Wi-Fi, so receive for 60 ms out of every 100 ms
@@ -254,10 +261,14 @@ fn run(store: &Store, mut held: Held, app: &App) {
                 errors += 1;
                 warn!("scan failed ({errors} in a row): {e:?}");
                 if errors >= 30 {
-                    sys::restart();
+                    restart(store, &held);
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }
+        }
+        // The button may have asked for it during the scan: nothing else is operated any more
+        if sys::restart_due(sys::uptime_s()) {
+            continue;
         }
         let was_empty = held.is_empty();
         step(store, ble, &mut held, app);
@@ -269,7 +280,7 @@ fn run(store: &Store, mut held: Held, app: &App) {
 /// Precautionary restart. A plug that was ON is turned off first thing after the restart
 /// `clear`: nothing to turn off is stored. If we restarted with an old list, we would turn off a plug that a person
 /// has turned on since
-fn check_restart(watch: &mut restart::Watch, now: u32, clear: bool) {
+fn check_restart(store: &Store, held: &Held, watch: &mut restart::Watch, now: u32, clear: bool) {
     let h = sys::heap();
     let free = u32::try_from(h.free).unwrap_or(u32::MAX);
     let largest = u32::try_from(h.largest).unwrap_or(u32::MAX);
@@ -279,9 +290,22 @@ fn check_restart(watch: &mut restart::Watch, now: u32, clear: bool) {
     let idle = clear && with(|c| c.pulses.is_idle() && c.presser.is_idle()).unwrap_or(true);
     if let Some(why) = watch.check(now, free, largest, minute, idle) {
         warn!("restarting ({}): up {now} s, free {free}, largest {largest}", why.name());
-        std::thread::sleep(Duration::from_millis(200)); // let the log drain
-        sys::restart();
+        restart(store, held);
     }
+}
+
+/// `held`: the list as it is stored now
+fn restart(store: &Store, held: &Held) -> ! {
+    std::thread::sleep(Duration::from_millis(200)); // let the log drain
+    // An OFF asked for since the last step is neither sent nor stored yet: it is sent after the restart
+    if let Some(holds) = with(|c| c.pulses.holds()).filter(|h| h.iter().any(|m| !held.contains(m))) {
+        store.set_held(&holds).unwrap_or_else(|e| warn!("cannot store: {e}"));
+    }
+    // Last, as the button may ask for it until now, whatever the restart is for
+    if sys::setup_next() {
+        store.set_str(SETUP_KEY, "1").unwrap_or_else(|e| warn!("cannot go to setup mode: {e:#}"));
+    }
+    sys::restart()
 }
 
 /// Asks for one press of a Bot. The Err text is shown on the page
