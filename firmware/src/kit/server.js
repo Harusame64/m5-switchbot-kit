@@ -32,13 +32,15 @@ const unknown=()=>!items||stale,wrong2=()=>J.cloud?.code==401?'refused':J.cloud?
 const srvstate=()=>{const c=J.cloud,e=wrong2();return booting?`<p>${L.booting}</p>`:unknown()?`<p class="sub">${L.srvl}</p>`:!item('srv')?`<p class="sub">${L.srvn}</p>`:
 (!c||!e&&c.awsAge==null?`<p>${L.srvw}</p>`:e?`<p class="bad">${L.srvx(e,c.code)}</p><p>${L.errdo[e]}</p>`:`<p class="good">${L.srvk(mins(c.awsAge))}</p>`)+(changing?'':`<p style="margin-top:12px;overflow-wrap:anywhere"><small>${L.url}</small>${esc(item('srv'))}</p>`)};
 const srvform=()=>{const off=unknown()||booting||saving?' disabled':'',no=booting||saving?' disabled':'',e=wrong2(),set=item('srv');return changing?`<div class="box fm" style="margin:0;padding:16px"><label>${L.url}<input id="cu" type="url" value="${esc(V.srv??from)}" maxlength="200" placeholder="https://" autocapitalize="none" autocomplete="off" spellcheck="false"${no}></label><div><label>${L.tok}<input id="ct" type="password" value="${esc(V.tok??'')}" maxlength="128" autocomplete="off" placeholder="${hastok()?L.toks:''}"${no}></label><p class="sub">${hastok()?L.tokn:L.tokn1}</p></div><div><div class="foot"><button class="line" id="sx"${off}>${L.cancel}</button><button class="main" id="cv"${off}>${booting?L.booting:saving?L.saving:L.boot}</button></div><p class="sub">${L.bootn}</p></div></div>${set?`<button class="quit" id="sq"${off}>${quit?L.squit2:L.squit}</button>`:''}`:
-unknown()?'':!set?`<button class="line" id="sc"${off}>${L.sset}</button>`:`<div class="foot"><button${e?' class="line"':''} id="st"${off||(J.cloud?'':' disabled')}${asked!=null?' aria-disabled="true"':''}>${asked!=null?L.stries:L.stry}</button><button ${e?'class="main" ':''}id="sc"${off}>${L.sedit}</button></div>`};
+unknown()?'':!set?`<button class="line" id="sc"${off}>${L.sset}</button>`:`<div class="foot"><button${e?' class="line"':''} id="st"${off||(J.cloud&&e!='config'?'':' disabled')}${asked!=null?' aria-disabled="true"':''}>${asked!=null?L.stries:L.stry}</button><button ${e?'class="main" ':''}id="sc"${off}>${L.sedit}</button></div>`};
 const count=()=>J.cloud?J.cloud.ok+J.cloud.failed:0,result=(f,n)=>{tried=f;asked=null;seen=n},lost=()=>`<p class="bad">${L.strylost}</p>`;
 // With every state `j`, before the settings are looked at. After a restart they may be others, also saved from another browser. The form
 // stays only for what was typed and not saved
-const srvnew=j=>{if(boot!=null&&j.boot!=boot){if(asked==null)tried=()=>'';else if(asked<1/0&&by!=j.boot)result(lost,j.cloud?j.cloud.ok+j.cloud.failed:0);stale=1;anewmsg();if(!V.srv&&!V.tok)changing=0}boot=j.boot};
+const srvnew=j=>{if(boot!=null&&j.boot!=boot){if(asked==null)tried=()=>'';else if(asked<1/0&&by!=j.boot)result(lost,j.cloud?j.cloud.ok+j.cloud.failed:0);stale=1;anewmsg();if(V.srv==null&&!V.tok)changing=0}boot=j.boot};
 // At every look, whatever is shown: how the try went. Once a later message was sent, the state above says more than an old try
-const srvlook=()=>{const c=J.cloud;if(J.boot==boot&&asked==null&&count()!=seen)tried=()=>'';
+const srvlook=()=>{const c=J.cloud;if(!c){asked=null;tried=()=>''}
+if(asked!=null&&asked<1/0&&J.boot!=by)result(lost,count());
+if(J.boot==boot&&asked==null&&count()!=seen)tried=()=>'';
 if(asked!=null&&J.boot==by&&c?.tries>=asked){const s=(c.tryMs/1000).toFixed(1),n=c.tryCode;result(()=>`<p class="${n==200?'good':'bad'}">${L.stried(n==200,n,s)}</p>`,c.trySent);anewmsg();if(count()!=seen)tried=()=>''}
 if(asked!=null&&Date.now()-askedAt>15e4)result(lost,count())};
 const list2=a=>`<dl class="what">${a.map(([t,d])=>`<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`;
@@ -54,12 +56,12 @@ put('srvf',srvform(),force||!changing)};
 // Another example whenever somebody comes here: they may have chosen or named a device
 const anewmsg=()=>{msg='';msgAt=0;msgs++};addEventListener('hashchange',anewmsg);
 // Saves only what belongs here: what was typed above stays as it is, not saved. Then the device restarts, at the same address
-const srvsave=async lines=>{saving=1;draw(1);const ok=await send('/api/settings',lines.join('\n'));saving=0;if(ok){booting=1;setTimeout(async()=>{booting=changing=0;V={};stale=1;await loop();draw(1)},20000)}draw(1)};
+const srvsave=async lines=>{saving=1;draw(1);const ok=await send('/api/settings',lines.join('\n'));saving=0;if(ok){booting=1;asked=null;tried=()=>'';setTimeout(async()=>{booting=changing=0;V={};stale=1;await loop();draw(1)},20000)}draw(1)};
 document.addEventListener('input',e=>{if(e.target.id=='cu')V.srv=e.target.value.trim();if(e.target.id=='ct')V.tok=e.target.value.trim()});
 document.addEventListener('click',async e=>{const id=e.target.closest('button')?.id,sure=quit;if(quit){quit=0;if(id!='sq')draw(1)}if(id=='t-unit')anewmsg();
 if(id=='sc'){changing=1;V={};from=item('srv');draw(1);$('cu').focus()}else if(id=='sx'){changing=0;V={};draw(1);$('sc')?.focus()}
 else if(id=='sq'){if(sure)srvsave(['srv=']);else{quit=1;draw(1)}}
 // The token always goes with the address it was typed for
 else if(id=='cv'){const to=V.srv??from,now=item('srv');if(!to&&now){quit=1;draw(1);$('sq').focus()}else if(to==now&&!V.tok)toast(L.nochg);else if(!to||!V.tok)toast(L.toku);else srvsave(['srv='+to,'srv_token='+V.tok])}
-else if(id=='sj')toclip(pretty());else if(id=='su')toclip(curl());
+else if(id=='sj'||id=='su'){if(parsed())toclip(id=='sj'?pretty():curl());else toast(L.srvl)}
 else if(id=='st'&&asked==null){tried=()=>'';asked=1/0;askedAt=Date.now();draw(1);const r=await send('/api/try','');[by,asked]=r?r.split(' ').map(Number):[0,null];loop()}});

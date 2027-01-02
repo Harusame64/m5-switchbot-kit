@@ -339,7 +339,17 @@ fn waiting() -> MutexGuard<'static, usize> {
 }
 
 impl Hurry {
-    fn new(c: &EspHttpConnection) -> anyhow::Result<Self> {
+    /// Without a timer (no memory for it) the message is sent all the same
+    fn new(c: &EspHttpConnection) -> Self {
+        let hurry = Self;
+        if let Err(e) = Self::begin(c) {
+            warn!("no time limit for the answer: {e:#}");
+        }
+        hurry
+    }
+
+    /// Apart from `new`, as dropping a `Hurry` locks the same
+    fn begin(c: &EspHttpConnection) -> anyhow::Result<()> {
         let mut timer = TIMER.lock().unwrap_or_else(PoisonError::into_inner);
         if timer.is_none() {
             *timer = Some(EspTaskTimerService::new()?.timer(|| {
@@ -350,11 +360,10 @@ impl Hurry {
             })?);
         }
         *waiting() = c.handle() as usize;
-        let hurry = Self;
         if let Some(t) = &*timer {
             t.after(ANSWER_WITHIN)?;
         }
-        Ok(hurry)
+        Ok(())
     }
 }
 
@@ -381,8 +390,15 @@ fn request(url: &str, body: &str) -> anyhow::Result<(Hurry, EspHttpConnection)> 
     let head = [("Content-Type", "application/json"), ("X-Device-Token", token), ("Content-Length", &len)];
     c.initiate_request(Method::Post, url, &head)?;
     feed();
-    let hurry = Hurry::new(&c)?;
-    c.write_all(body.as_bytes())?;
+    let hurry = Hurry::new(&c);
+    // Not `write_all`: it would try for ever if the line is dead and nothing can be written any more
+    let mut rest = body.as_bytes();
+    while !rest.is_empty() {
+        match c.write(rest)? {
+            0 => bail!("the server does not take the message"),
+            n => rest = rest.get(n..).unwrap_or_default(),
+        }
+    }
     feed();
     c.initiate_response()?;
     feed();
