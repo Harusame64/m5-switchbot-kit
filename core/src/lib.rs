@@ -15,6 +15,7 @@ pub mod i2c;
 pub mod led;
 pub mod limit;
 pub mod names;
+pub mod nearest;
 pub mod press;
 pub mod order;
 pub mod pulse;

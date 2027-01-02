@@ -69,7 +69,8 @@ pick the device. Then press the reset button of the board (EN or RST). The passw
 
 ## To erase everything
 
-The file for the first time erases the settings, but [pictures of your own](pictures.md) stay. To erase those, too, for example
+The file for the first time erases the settings, but [pictures of your own](pictures.md) stay, and so does the record of the last crash, which may contain
+parts of the settings, such as the Wi-Fi password. To erase those, too, for example
 before you give the device away, press **Erase Flash** before 2. When it is done, write the file for the first time.
 
 ## With the command line (not needed normally)
