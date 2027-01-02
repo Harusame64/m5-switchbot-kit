@@ -43,7 +43,7 @@ SwitchBot の温湿度計やセンサーの値を Bluetooth で読み取り、�
 ## 始め方
 
 1. [書き込みのページ](https://harusame64.github.io/m5-switchbot-kit/ja/install.html)を開き、ブラウザから書き込みます。[ファイルをダウンロードして書き込む](docs/install.ja.md)ことも、[自分でビルドする](docs/customizing.md#build-and-flash)（英語）こともできます。
-2. 本体が `m5-switchbot-kit` という Wi-Fi を立ち上げ、パスワードを LED または液晶に表示します。スマホから接続し、自宅の Wi-Fi 情報を入力します。
+2. 本体が `m5-switchbot-kit-matrix` のような、機種名の付いた Wi-Fi を立ち上げ、パスワードを LED または液晶に表示します。スマホから接続し、自宅の Wi-Fi 情報を入力します。
 3. スマホを自宅の Wi-Fi に戻します。<http://switchbot.local/> を開き、プラグを追加して自動化を作成します。最初は照明で試してください。
    2台目からは、名前が自動で `switchbot-2.local`、`switchbot-3.local` と変わります。1台目の電源を入れたまま設定してください。どれか分からないときは、本体を3往復振ると IP アドレスが出ます。ブラウザでそのアドレスを開いてください（操作する機器を選んだ後は、機器が順に出て、最後にアドレスが出ます）。LED も液晶もないボードでは、USB シリアル出力に名前が出ます。
 

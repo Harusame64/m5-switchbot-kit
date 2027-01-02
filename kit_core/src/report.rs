@@ -2,6 +2,7 @@
 //!
 //! `{"v":1,"host":"switchbot","uptime_s":600,"seq":3,"devices":[...],"log":[...]}`. Times are ages in seconds, so that
 //! the server needs no clock of ours. A log entry is sent once: with the first message that gets through after it.
+//! One of a device that is no longer used by then is left out, except how that ended.
 use core::fmt::{self, Write};
 
 use sbl_core::adv::Door;

@@ -1,12 +1,9 @@
 //! What a display (on devices which have one) shows. How it is drawn is in the crate `sbl-screen`
 
-/// The name of the device's own Wi-Fi in setup mode
-pub const SETUP_SSID: &str = "m5-switchbot-kit";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scene<'a> {
-    /// Setup mode: how to join our own Wi-Fi. The password
-    Setup(&'a str),
+    /// Setup mode: how to join our own Wi-Fi. Its name (up to 25 characters fit) and the password
+    Setup(&'a str, &'a str),
     /// Where the pages are. The IP address
     Address(&'a str),
     Offline,
