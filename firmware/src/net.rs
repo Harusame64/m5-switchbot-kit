@@ -1,5 +1,6 @@
 //! Wi-Fi. Normally stays connected to the home Wi-Fi.
-//! Setup mode, when there are no settings or the button is held at power-on (devkit: just after it): the M5 opens its own Wi-Fi and
+//! Setup mode, when there are no settings, or the button is held at power-on (devkit: just after it) or for 6 seconds
+//! (not with devkit): the M5 opens its own Wi-Fi and
 //! saves what was entered only **after confirming that it really connects** (a typo leaves the old settings intact).
 use std::convert::Infallible;
 use std::net::{Ipv4Addr, UdpSocket};
@@ -114,6 +115,11 @@ fn taken(ip: Ipv4Addr) -> Option<bool> {
 }
 
 /// Whether we are in setup mode (not joined to the home Wi-Fi)
+/// Before the button is read, if setup mode comes next: starting Wi-Fi takes a moment, and a press in it must operate nothing
+pub(crate) fn expect_setup(yes: bool) {
+    IN_SETUP.store(yes, Ordering::Relaxed);
+}
+
 pub fn in_setup() -> bool {
     IN_SETUP.load(Ordering::Relaxed)
 }
@@ -125,8 +131,7 @@ pub fn run(modem: Modem<'static>, nvs: EspDefaultNvsPartition, ask_setup: bool, 
     let wifi = BlockingWifi::wrap(wifi, events)?;
     match saved {
         Some(client) if !ask_setup => station(wifi, nvs, client, app),
-        // If it cannot start, the button must go on working
-        saved => setup_mode(wifi, &nvs, saved.is_some()).inspect_err(|_| IN_SETUP.store(false, Ordering::Relaxed)),
+        saved => setup_mode(wifi, &nvs, saved.is_some()),
     }
 }
 

@@ -2,6 +2,7 @@
 //! - Blue digits (one at a time; the dots at both edges tell which one it is): the Wi-Fi password in setup mode
 //! - Pressing the button: shows the page's address once in green (a red dot if not connected).
 //!   If the app uses the button (App.button), a short press goes to the app and a long press (1 s) shows the address.
+//!   Holding it for 6 seconds restarts into setup mode (not with devkit)
 //!   While the address (or the red dot) shows, a press or a shake only ends it. In setup mode they do nothing
 //! - A display (ATOMS3R) shows the same at the same time, as words and a QR code. See `sbl_core::screen`
 //! - A display goes off after a while without a touch (setting `screen`), as the same picture for long may burn in.
@@ -113,6 +114,8 @@ const LONG_MS: u32 = 1_000;
 /// Held for this long: setup mode, to choose another Wi-Fi. The countdown shows from `COUNT_MS` on, after the address
 const SETUP_MS: u32 = 6_000;
 const COUNT_MS: u32 = 3_000;
+/// A press that begins this soon after the countdown was let go is none: the finger slipped for a moment
+const SLIP_MS: u32 = 300;
 
 /// Upper limit of the values sent to the LEDs (the Matrix allows up to 20 with all on; brighter gets hot)
 pub const MAX_BRIGHTNESS: u8 = sbl_core::art::MAX;
@@ -161,6 +164,8 @@ fn run(
     let mut down_at: Option<(u32, bool)> = None;
     // Since when it has been held without a break, from any app. Not if held since boot, nor in setup mode
     let mut held: Option<u32> = None;
+    // When the countdown was last let go
+    let mut let_go: Option<u32> = None;
     // The restart into setup mode is on its way. Nothing else happens any more
     let mut leaving = false;
     let mut tick = 0u32;
@@ -186,11 +191,15 @@ fn run(
         let ms = sys::uptime_ms();
         let covers = text_on.is_some() || dot > 0;
         let counts = held.is_some_and(|at| ms.wrapping_sub(at) >= COUNT_MS);
+        if released && counts {
+            let_go = Some(ms);
+        }
+        let slipped = let_go.is_some_and(|at| ms.wrapping_sub(at) < SLIP_MS);
         // Setup mode may begin just after the press. With devkit a serial monitor may hold the button down for as long as it is open
         held = if !down || cfg!(devkit) || crate::net::in_setup() { None } else if pushed { Some(ms) } else { held };
         // What triggers showing the address: a long press if the app uses the button, otherwise the moment it is pressed
         // In setup mode a press does nothing
-        let mut pressed = pushed && !fixed() && !leaving;
+        let mut pressed = pushed && !fixed() && !leaving && !slipped;
         if pressed && covers {
             (text_on, dot) = (None, 0);
             pressed = false; // this press operates nothing

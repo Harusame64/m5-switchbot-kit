@@ -495,10 +495,13 @@ fn rest(nvs: EspDefaultNvsPartition, setup: bool, app: &'static App) -> anyhow::
         }
         motion.map(|m| (m, f)).map_err(|e| warn!("no acceleration sensor: {e:#}")).ok()
     });
+    let setup = held || setup;
+    net::expect_setup(setup);
     if let Err(e) = ui::start(button, leds, lcd, app.idle, app.button, moved) {
         warn!("LEDs and button are unavailable: {e:#}");
     }
-    net::run(modem, nvs, held || setup, app)
+    // If it cannot start, the button works again
+    net::run(modem, nvs, setup, app).inspect_err(|_| net::expect_setup(false))
 }
 
 pub fn heap_line(at: &str) {
