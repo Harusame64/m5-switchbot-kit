@@ -433,9 +433,13 @@ pub fn main_plug() -> Option<Mac> {
 /// Only for `now`, which takes it before the state of the base
 static NEAREST: Mutex<Nearest> = Mutex::new(Nearest::new());
 
-/// The meter to show without an automation that looks at one
-fn nearest_meter(now: u32) -> Option<Mac> {
+/// The meter to show: `meter`, that of an automation, or without one the nearest
+fn shown_meter(meter: Option<Mac>, now: u32) -> Option<Mac> {
     let mut nearest = NEAREST.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(m) = meter {
+        nearest.follow(m);
+        return meter;
+    }
     sbl_base::each_device(|d| {
         if d.climate.is_some() && !Scene::too_old(now.saturating_sub(d.value_s)) {
             nearest.hear(d.mac, d.rssi);
@@ -444,12 +448,12 @@ fn nearest_meter(now: u32) -> Option<Mac> {
     nearest.pick(now)
 }
 
-/// What the LED pictures show. The meter of an automation, or without one the nearest
+/// What the LED pictures show
 pub fn now() -> Now {
     let meter = main_meter();
     let plug = main_plug();
     let now = sbl_base::uptime_s();
-    let shown = meter.or_else(|| nearest_meter(now));
+    let shown = shown_meter(meter, now);
     let (mut room, mut other, mut devices) = (None, None, 0u8);
     let mut moved_s = None::<u32>;
     sbl_base::each_device(|d| {
