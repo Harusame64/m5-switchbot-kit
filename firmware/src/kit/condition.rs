@@ -13,6 +13,7 @@ use sbl_base::art::{self, Now};
 use sbl_base::{change_sized, hex, Phase, Plugs, Reply, Store, Why, MAX_DEVICES};
 use sbl_core::adv::Door;
 use sbl_core::art::Scene;
+use sbl_core::nearest::Nearest;
 use sbl_core::pulse::OnTime;
 use sbl_core::rule::{self, Rule};
 use sbl_core::table::Table;
@@ -429,11 +430,26 @@ pub fn main_plug() -> Option<Mac> {
     sbl_base::chosen().find(|c| !c.bot).map(|c| c.mac)
 }
 
-/// What the LED pictures show. The meter of an automation, or without one the first one heard
+/// Only for `now`, which takes it before the state of the base
+static NEAREST: Mutex<Nearest> = Mutex::new(Nearest::new());
+
+/// The meter to show without an automation that looks at one
+fn nearest_meter(now: u32) -> Option<Mac> {
+    let mut nearest = NEAREST.lock().unwrap_or_else(PoisonError::into_inner);
+    sbl_base::each_device(|d| {
+        if d.climate.is_some() && !Scene::too_old(now.saturating_sub(d.value_s)) {
+            nearest.hear(d.mac, d.rssi);
+        }
+    });
+    nearest.pick(now)
+}
+
+/// What the LED pictures show. The meter of an automation, or without one the nearest
 pub fn now() -> Now {
     let meter = main_meter();
     let plug = main_plug();
     let now = sbl_base::uptime_s();
+    let shown = meter.or_else(|| nearest_meter(now));
     let (mut room, mut other, mut devices) = (None, None, 0u8);
     let mut moved_s = None::<u32>;
     sbl_base::each_device(|d| {
@@ -442,7 +458,7 @@ pub fn now() -> Now {
         }
         devices = devices.saturating_add(1);
         let Some(climate) = d.climate.filter(|_| !Scene::too_old(now.saturating_sub(d.value_s))) else { return };
-        if meter.map_or(room.is_none(), |m| m == d.mac) {
+        if shown == Some(d.mac) {
             room = Some(climate);
         } else if other.is_none() {
             other = Some((climate.deci_c, climate.humidity));
