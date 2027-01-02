@@ -82,7 +82,8 @@ setup mode: join Wi-Fi 'm5-switchbot-kit' with password ... and open http://.../
 ```
 
 To enter another Wi-Fi later, restart the board and then, within 4 seconds, hold the BOOT button for a second. Do not hold it
-*during* the restart: the chip would then wait for a new program.
+*during* the restart: the chip would then wait for a new program. Holding the button for 6 seconds, as on the ATOMs, does not
+start the setup on these boards.
 
 On many boards the USB chip also controls the line of the BOOT button. If you leave a serial monitor open, it may act like a press.
 
